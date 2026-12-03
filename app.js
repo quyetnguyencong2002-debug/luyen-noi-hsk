@@ -291,7 +291,7 @@ function logAttempt(tg,L){
 }
 
 /* ---------- Màn hình ---------- */
-let view=['hoi-thoai','luyen','on-tu','viet','tien-bo','cai-dat'].includes(location.hash.slice(1))?location.hash.slice(1):'hoi-thoai', SUB=null;
+let view=['hoi-thoai','luyen','on-tu','tu-dien','viet','tien-bo','cai-dat'].includes(location.hash.slice(1))?location.hash.slice(1):'hoi-thoai', SUB=null;
 function go(v,sub){ view=v; SUB=sub||null; CUR=null; micUI(false); stopPlay(); try{ history.replaceState(null,'','#'+v); }catch(e){} render(); window.scrollTo(0,0); }
 document.querySelectorAll('nav.tabs button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 function render(){
@@ -301,6 +301,7 @@ function render(){
   if(view==='hoi-thoai') return SUB?renderChat():renderScenarios();
   if(view==='luyen') return SUB&&SUB.gram?renderGrammar():SUB&&SUB.ptest?renderPTest():SUB&&SUB.item!=null?renderDrill():SUB&&SUB.lesson?renderLesson():renderLessons();
   if(view==='on-tu') return renderSRS();
+  if(view==='tu-dien') return renderDict();
   if(view==='viet') return renderWrite();
   if(view==='tien-bo') return renderProgress();
   return renderSettings();
@@ -970,7 +971,7 @@ function renderSettings(){
   };
   $('#imp').onchange=async e=>{ const f=e.target.files[0]; if(!f) return; try{ const d=JSON.parse(await f.text()); ST.hist=(d.hist||[]).concat(ST.hist).sort((a,b)=>a.t-b.t); ST.done=Object.assign({},d.done||{},ST.done); ST.weak=Object.assign({},d.weak||{},ST.weak); save(); importExtra(d); toast('Đã nhập tiến độ.'); render(); }catch(err){ toast('File không hợp lệ.'); } };
 }
-window.addEventListener('hashchange',()=>{ const h=location.hash.slice(1); if(h&&h!==view&&['hoi-thoai','luyen','on-tu','viet','tien-bo','cai-dat'].includes(h)) go(h); });
+window.addEventListener('hashchange',()=>{ const h=location.hash.slice(1); if(h&&h!==view&&['hoi-thoai','luyen','on-tu','tu-dien','viet','tien-bo','cai-dat'].includes(h)) go(h); });
 document.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey) return;
   const tg=e.target; if(tg&&(/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName)||tg.isContentEditable)) return;
@@ -1026,6 +1027,93 @@ function bindStudy(hz,ex){
   const b=$('#stu-exs'); if(b) b.onclick=()=>{ if(ex&&ex.zh) playRef(ex.zh); };
   if($('#stu-strokes')) showStrokes(hz,'#stu-strokes',true);
 }
+/* ---------- Từ điển: tra theo chữ Hán / pinyin / tiếng Việt / Hán Việt ---------- */
+let DIDX=null, DQ='', DSEL=null;
+const unmark=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase();
+const words_=s=>' '+String(s||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()+' ';
+function dictIndex(){
+  if(DIDX) return DIDX;
+  const m=new Map();
+  for(const w of allWords()){ if(!m.has(w.hz)) m.set(w.hz,{hz:w.hz,py:w.py,vi:w.vi,em:w.em,ex:w.ex,exp:w.exp,exv:w.exv,lv:w.lv,hsk:true}); else { const e=m.get(w.hz); if(!e.ex&&w.ex) Object.assign(e,{ex:w.ex,exp:w.exp,exv:w.exv}); } }
+  for(const [c,d] of Object.entries(WD||{})){ if(!m.has(c)) m.set(c,{hz:c,py:d.py,vi:d.vi,lv:d.lv,hsk:false}); }
+  DIDX=[...m.values()].map(e=>{ const hv=[...e.hz].map(c=>HZD[c]?HZD[c].hv:(WD&&WD[c]?WD[c].hv:'')).filter(Boolean).join(' ');
+    return Object.assign(e,{hv,_py:unmark(e.py).replace(/[\s'’·-]/g,''),_pyt:String(e.py||'').toLowerCase().replace(/[\s'’·-]/g,''),_vi:words_(e.vi),_viu:words_(unmark(e.vi)),_vis:String(e.vi||'').toLowerCase().split(/[,;，；()（）]/).map(x=>x.trim()).filter(Boolean),_hv:words_(hv),_hvu:words_(unmark(hv))}); });
+  return DIDX;
+}
+function dictSearch(q){
+  q=String(q||'').trim(); if(!q) return [];
+  const I=dictIndex(), out=[];
+  if(HANRE.test(q)){
+    const h=[...q].filter(c=>HANRE.test(c)).join('');
+    for(const e of I){ let s=0;
+      if(e.hz===h) s=1000; else if(e.hz.startsWith(h)) s=600; else if(e.hz.includes(h)) s=400; else if([...h].some(c=>e.hz===c)) s=300;
+      if(s) out.push([s-e.hz.length,e]); }
+  } else {
+    const ql=q.toLowerCase(), marked=ql!==unmark(ql), vn=/[ơưđăâêô]|[\u0309\u0303\u0323]/.test(ql.normalize('NFD')), qp=vn?'':unmark(ql).replace(/[\s'’·\-0-9]/g,''), qpt=ql.replace(/[\s'’·\-0-9]/g,'');
+    const qw=' '+ql.replace(/[^\p{L}\p{N}]+/gu,' ').trim()+' ', qwu=unmark(qw);
+    for(const e of I){ let s=0;
+      if(qp){ if(marked&&e._pyt===qpt) s=Math.max(s,950); if(e._py===qp) s=Math.max(s,marked?700:900); else if(qp.length>=2&&e._py.startsWith(qp)) s=Math.max(s,500); }
+      if(e._vis.includes(ql)) s=Math.max(s,850);
+      if(e._vi.includes(qw)) s=Math.max(s,800); else if(!marked&&e._viu.includes(qwu)) s=Math.max(s,600);
+      if(e._hv.includes(qw)) s=Math.max(s,e.hz.length===1?780:650); else if(!marked&&e._hvu.includes(qwu)) s=Math.max(s,e.hz.length===1?560:450);
+      if(!s&&ql.length>=3&&(marked?e._vi:e._viu).includes(marked?ql:unmark(ql))) s=200;
+      if(s) out.push([s+(e.hsk?20:0)-e.hz.length*3-(e.lv||6),e]); }
+  }
+  return out.sort((a,b)=>b[0]-a[0]).slice(0,60).map(x=>x[1]);
+}
+function dictListHTML(q){
+  if(!q.trim()) return `<div class="card"><p class="small muted" style="margin:0 0 8px">Gõ chữ Hán, pinyin (có hoặc không dấu) hoặc tiếng Việt. Ví dụ:</p><div class="row" style="flex-wrap:wrap;gap:6px">${['便宜','pianyi','rẻ','tiện','xiànzài','cảm ơn'].map(x=>`<button class="btn sm" data-dq="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>`;
+  const r=dictSearch(q);
+  if(!r.length) return `<div class="card"><p class="muted small" style="margin:0">Không tìm thấy “${esc(q)}” trong bộ từ HSK 1–6 và ${Object.keys(WD||{}).length} chữ Hán thường dùng.</p></div>`;
+  return `<p class="small muted" style="margin:0 0 6px">${r.length>=60?'60+':r.length} kết quả</p><div class="list">${r.map(e=>`<button class="item" data-dsel="${esc(e.hz)}"><div><div class="z">${esc(e.hz)} <span class="small" style="color:var(--seal);font-weight:700;letter-spacing:.05em">${esc(e.hv)}</span></div><div class="p">${esc(e.py)}</div><div class="v">${esc(e.vi)}</div></div><span class="badge">${e.hsk?'HSK '+e.lv:'chữ'}</span></button>`).join('')}</div>`;
+}
+function dictEx(e){ if(e.ex) return {zh:e.ex,exp:e.exp,exv:e.exv}; const w=dictIndex().find(x=>x.ex&&x.hz.includes(e.hz)); return w?{zh:w.ex,exp:w.exp,exv:w.exv}:null; }
+function dictDetailHTML(e){
+  const X=dictEx(e);
+  const cs=[...e.hz].filter(c=>HANRE.test(c));
+  const comp=cs.length===1&&WD&&WD[e.hz]&&WD[e.hz].ex&&WD[e.hz].ex.length?`<div><div class="small muted" style="font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px">Từ ghép thường gặp</div><div class="row" style="flex-wrap:wrap;gap:6px">${WD[e.hz].ex.map(x=>`<button class="btn sm" data-dsel="${esc(x[0])}" style="flex-direction:column;align-items:flex-start;gap:0"><b style="font-family:'Noto Serif SC',serif;font-size:1.05rem">${esc(x[0])}</b><span class="small" style="color:var(--jade)">${esc(x[1])}</span><span class="small muted">${esc(x[2])}</span></button>`).join('')}</div></div>`:'';
+  const inSrs=e.hsk&&SR.c[e.hz];
+  return `<div class="card" style="padding:0;overflow:hidden">
+    <div class="row" style="justify-content:space-between;padding:10px 14px"><button class="btn sm" id="dback">← Kết quả</button><span class="small muted">${e.hsk?'HSK '+e.lv:'Chữ Hán thường dùng'}</span></div>
+    <div style="text-align:center;padding:6px 14px 12px"><div style="font-size:5rem;line-height:1.1;font-family:'Noto Serif SC',serif">${esc(e.hz)}</div>
+      <div style="margin-top:6px;color:var(--jade);font-weight:600;font-size:1.2rem">${esc(e.py)}</div>
+      <div style="font-size:1.15rem;font-weight:600;margin-top:4px">${esc(e.vi)} <span style="font-size:1.5rem">${esc(e.em||'')}</span></div>
+      <div style="margin-top:6px">${hvTag(e.hz)}</div>
+      <div class="row" style="justify-content:center;margin-top:10px;flex-wrap:wrap"><button class="btn sm" id="dplay">${SPK} Nghe</button><button class="btn sm" id="dslow">Nghe chậm</button>${e.hsk?`<button class="btn sm" id="dsrs" ${inSrs?'disabled':''}>${inSrs?'✓ Đã có trong Ôn từ':'＋ Thêm vào Ôn từ'}</button>`:''}</div></div>
+    <div style="border-top:1px dashed var(--line);padding:14px;display:flex;flex-direction:column;gap:14px">
+      ${studyHTML(e.hz,X)}
+      ${comp}
+      <div class="row" style="justify-content:center;flex-wrap:wrap"><button class="btn sm" data-wr="${esc(cs.join(''))}">🖌 Luyện viết chữ này</button>${X?`<button class="btn sm" data-ws="${esc(X.zh)}">🖌 Viết câu ví dụ</button>`:''}</div>
+    </div></div>`;
+}
+function dictShow(){
+  const box=$('#dres'); if(!box) return;
+  const e=DSEL&&dictIndex().find(x=>x.hz===DSEL);
+  if(e){ box.innerHTML=dictDetailHTML(e);
+    $('#dback').onclick=()=>{ DSEL=null; dictShow(); };
+    $('#dplay').onclick=()=>playRef(e.hz);
+    $('#dslow').onclick=async()=>{ const b=await refBuffer(e.hz).catch(()=>null); if(b) playBuf(b,0.75); else playRef(e.hz); };
+    const a=$('#dsrs'); if(a) a.onclick=()=>{ if(SR.c[e.hz]) return; SR.c[e.hz]=srsSchedule(null,0,Date.now()); srsSave(); a.disabled=true; a.textContent='✓ Đã có trong Ôn từ'; toast('Đã thêm vào Ôn từ'); };
+    bindStudy(e.hz,dictEx(e));
+    window.scrollTo(0,0);
+  } else box.innerHTML=dictListHTML(DQ);
+}
+function renderDict(){
+  CUR=null; micUI(false);
+  V.innerHTML=`<h2 style="margin-bottom:8px">Từ điển</h2>
+    <div style="position:sticky;top:0;z-index:5;background:var(--bg);padding:4px 0 10px"><input id="dq" type="search" inputmode="search" autocomplete="off" placeholder="Chữ Hán, pinyin hoặc tiếng Việt…" value="${esc(DQ)}" style="width:100%;font-size:1.05rem;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)"></div>
+    <div id="dres">${WD?'':'<p class="muted small"><span class="spin"></span> Đang tải từ điển…</p>'}</div>`;
+  if(!WD){ loadWD().then(()=>{ DIDX=null; if(view==='tu-dien') renderDict(); }).catch(()=>{ const b=$('#dres'); if(b) b.innerHTML='<p class="small muted">Không tải được dữ liệu chữ (cần mạng lần đầu).</p>'; }); return; }
+  const inp=$('#dq'); let t=null;
+  inp.oninput=()=>{ clearTimeout(t); t=setTimeout(()=>{ DQ=inp.value; DSEL=null; dictShow(); },180); };
+  inp.onkeydown=ev=>{ if(ev.key==='Enter'){ const r=dictSearch(inp.value); DQ=inp.value; if(r.length){ DSEL=r[0].hz; dictShow(); inp.blur(); } } };
+  dictShow();
+  if(!DSEL&&!DQ) setTimeout(()=>inp.focus(),50);
+}
+document.addEventListener('click',ev=>{ if(view!=='tu-dien') return;
+  const s=ev.target.closest&&ev.target.closest('[data-dsel]'); if(s){ ev.preventDefault(); DSEL=s.dataset.dsel; if(!dictIndex().some(x=>x.hz===DSEL)){ DQ=DSEL; DSEL=null; const i=$('#dq'); if(i) i.value=DQ; } dictShow(); return; }
+  const q=ev.target.closest&&ev.target.closest('[data-dq]'); if(q){ ev.preventDefault(); DQ=q.dataset.dq; const i=$('#dq'); if(i) i.value=DQ; DSEL=null; dictShow(); }
+});
 function hanInfoHTML(hz){
   const cs=[...new Set([...hz].filter(c=>HZD[c]))];
   if(!cs.length) return '';
