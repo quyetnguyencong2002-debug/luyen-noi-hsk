@@ -1098,17 +1098,82 @@ function dictShow(){
     window.scrollTo(0,0);
   } else box.innerHTML=dictListHTML(DQ);
 }
+/* ---------- Nhận dạng chữ viết tay (tự viết, dùng medians trong strokes.json) ---------- */
+const HWK=10; let HWREF=null;
+function hwResample(pts,k=HWK){
+  if(pts.length===1) return Array(k).fill(pts[0]);
+  const L=[0]; for(let i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+  const T=L[L.length-1]||1, out=[]; let j=0;
+  for(let i=0;i<k;i++){ const t=T*i/(k-1); while(j<L.length-2&&L[j+1]<t) j++; const seg=(L[j+1]-L[j])||1, a=Math.min(1,Math.max(0,(t-L[j])/seg)); out.push([pts[j][0]+(pts[j+1][0]-pts[j][0])*a,pts[j][1]+(pts[j+1][1]-pts[j][1])*a]); }
+  return out;
+}
+function hwNorm(strokes){ // strokes: [[x,y],...] màn hình (y xuống dưới) → khung 0..1, giữ tỉ lệ
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; for(const s of strokes) for(const [x,y] of s){ x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y); }
+  const sz=Math.max(x1-x0,y1-y0,1e-6), ox=(sz-(x1-x0))/2, oy=(sz-(y1-y0))/2;
+  return strokes.map(s=>hwResample(s.map(([x,y])=>[(x-x0+ox)/sz,(y-y0+oy)/sz])));
+}
+function hwBuild(){ if(HWREF) return HWREF; HWREF=[];
+  for(const [c,d] of Object.entries(STK||{})){ if(!d.medians||!d.medians.length) continue; HWREF.push({c,s:hwNorm(d.medians.map(m=>m.map(([x,y])=>[x,900-y])))}); }
+  return HWREF; }
+function hwCost(a,b){ let s=0; for(let i=0;i<HWK;i++) s+=Math.hypot(a[i][0]-b[i][0],a[i][1]-b[i][1]); return s/HWK; }
+function hwHung(C){ // Hungarian cho ma trận vuông n×n, trả tổng chi phí nhỏ nhất và phép gán
+  const n=C.length,u=Array(n+1).fill(0),v=Array(n+1).fill(0),p=Array(n+1).fill(0),way=Array(n+1).fill(0);
+  for(let i=1;i<=n;i++){ p[0]=i; let j0=0; const mv=Array(n+1).fill(Infinity),used=Array(n+1).fill(false);
+    do{ used[j0]=true; const i0=p[j0]; let d=Infinity,j1=0;
+      for(let j=1;j<=n;j++) if(!used[j]){ const cur=C[i0-1][j-1]-u[i0]-v[j]; if(cur<mv[j]){ mv[j]=cur; way[j]=j0; } if(mv[j]<d){ d=mv[j]; j1=j; } }
+      for(let j=0;j<=n;j++){ if(used[j]){ u[p[j]]+=d; v[j]-=d; } else mv[j]-=d; } j0=j1; } while(p[j0]!==0);
+    do{ const j1=way[j0]; p[j0]=p[j1]; j0=j1; } while(j0); }
+  const asg=Array(n); for(let j=1;j<=n;j++) asg[p[j]-1]=j-1; let t=0; for(let i=0;i<n;i++) t+=C[i][asg[i]]; return {t,asg};
+}
+function hwRecognize(drawn,top=12){
+  if(!STK||!drawn.length) return [];
+  const D=hwNorm(drawn), n=D.length, MISS=0.35, res=[];
+  for(const R of hwBuild()){ const m=R.s.length; if(Math.abs(m-n)>Math.max(2,Math.round(n*.25))) continue;
+    const N=Math.max(n,m), C=[];
+    for(let i=0;i<N;i++){ const row=[]; for(let j=0;j<N;j++) row.push(i<n&&j<m?hwCost(D[i],R.s[j]):MISS); C.push(row); }
+    const {t,asg}=hwHung(C); let ord=0; for(let i=0;i<n;i++) if(asg[i]<m&&asg[i]!==i) ord++;
+    res.push([t/N+0.02*ord/N+0.04*Math.abs(m-n)/N,R.c]); }
+  res.sort((a,b)=>a[0]-b[0]); return res.slice(0,top).map(x=>x[1]);
+}
+let HWON=false;
+function hwPanelHTML(){ return `<div id="hwp" class="card" style="margin-top:8px;padding:10px">
+  <div class="row" style="justify-content:space-between;margin-bottom:6px"><span class="small muted">Viết một chữ vào ô, chọn chữ gợi ý để tra. Viết tiếp chữ sau để ghép từ.</span></div>
+  <canvas id="hwc" style="display:block;width:100%;max-width:340px;aspect-ratio:1;margin:0 auto;border:1px solid var(--line);border-radius:12px;background:var(--surface);touch-action:none;cursor:crosshair"></canvas>
+  <div id="hwcand" class="row" style="flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px;min-height:44px"></div>
+  <div class="row" style="justify-content:center;gap:8px;margin-top:6px"><button class="btn sm" id="hwundo">↶ Xoá nét</button><button class="btn sm" id="hwclr">Xoá hết</button><button class="btn sm" id="hwbs">⌫ Xoá chữ cuối</button></div></div>`; }
+function hwBind(){
+  const cv=$('#hwc'); if(!cv) return; const ctx2=cv.getContext('2d'); let S=[],cur=null,tm=null;
+  const fit=()=>{ const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1; cv.width=r.width*d; cv.height=r.width*d; ctx2.setTransform(d,0,0,d,0,0); draw(); };
+  const draw=()=>{ const w=cv.getBoundingClientRect().width; ctx2.clearRect(0,0,w,w);
+    ctx2.strokeStyle='rgba(176,58,46,.25)'; ctx2.setLineDash([5,5]); ctx2.lineWidth=1; ctx2.beginPath(); ctx2.moveTo(w/2,0);ctx2.lineTo(w/2,w);ctx2.moveTo(0,w/2);ctx2.lineTo(w,w/2);ctx2.moveTo(0,0);ctx2.lineTo(w,w);ctx2.moveTo(w,0);ctx2.lineTo(0,w);ctx2.stroke(); ctx2.setLineDash([]);
+    ctx2.strokeStyle=getComputedStyle(document.body).getPropertyValue('--ink')||'#1d2a26'; ctx2.lineWidth=Math.max(4,w/45); ctx2.lineCap='round'; ctx2.lineJoin='round';
+    for(const s of S.concat(cur?[cur]:[])){ ctx2.beginPath(); s.forEach(([x,y],i)=>i?ctx2.lineTo(x,y):ctx2.moveTo(x,y)); if(s.length===1) ctx2.lineTo(s[0][0]+.1,s[0][1]); ctx2.stroke(); } };
+  const pos=e=>{ const r=cv.getBoundingClientRect(); return [e.clientX-r.left,e.clientY-r.top]; };
+  cv.onpointerdown=e=>{ e.preventDefault(); cv.setPointerCapture(e.pointerId); cur=[pos(e)]; draw(); };
+  cv.onpointermove=e=>{ if(!cur) return; e.preventDefault(); const p=pos(e),l=cur[cur.length-1]; if(Math.hypot(p[0]-l[0],p[1]-l[1])>=2){ cur.push(p); draw(); } };
+  cv.onpointerup=cv.onpointercancel=()=>{ if(!cur) return; S.push(cur); cur=null; draw(); clearTimeout(tm); tm=setTimeout(recog,60); };
+  const box=$('#hwcand');
+  const recog=()=>{ if(!S.length){ box.innerHTML=''; return; }
+    const r=hwRecognize(S,12); box.innerHTML=r.map(c=>`<button class="btn" data-hwc="${esc(c)}" style="font-family:'Noto Serif SC',serif;font-size:1.5rem;min-width:46px;padding:4px 8px">${esc(c)}</button>`).join('')||'<span class="small muted">Chưa nhận ra, viết tiếp hoặc xoá nét…</span>';
+    box.querySelectorAll('[data-hwc]').forEach(b=>b.onclick=()=>{ const i=$('#dq'); i.value=(HANRE.test(i.value)?i.value.replace(/[^㐀-鿿]/g,''):'')+b.dataset.hwc; DQ=i.value; DSEL=null; S=[]; draw(); box.innerHTML=''; dictShow(); }); };
+  $('#hwundo').onclick=()=>{ S.pop(); draw(); recog(); };
+  $('#hwclr').onclick=()=>{ S=[]; draw(); recog(); };
+  $('#hwbs').onclick=()=>{ const i=$('#dq'); i.value=[...i.value].slice(0,-1).join(''); DQ=i.value; DSEL=null; dictShow(); };
+  fit(); loadStrokes().then(()=>{ hwBuild(); if(S.length) recog(); }).catch(()=>{ box.innerHTML='<span class="small muted">Không tải được dữ liệu nét chữ (cần mạng lần đầu).</span>'; });
+}
 function renderDict(){
   CUR=null; micUI(false);
   V.innerHTML=`<h2 style="margin-bottom:8px">Từ điển</h2>
-    <div style="position:sticky;top:0;z-index:5;background:var(--bg);padding:4px 0 10px"><input id="dq" type="search" inputmode="search" autocomplete="off" placeholder="Chữ Hán, pinyin hoặc tiếng Việt…" value="${esc(DQ)}" style="width:100%;font-size:1.05rem;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)"></div>
+    <div style="position:sticky;top:0;z-index:5;background:var(--bg);padding:4px 0 10px"><div style="position:relative"><input id="dq" type="search" inputmode="search" autocomplete="off" placeholder="Chữ Hán, pinyin hoặc tiếng Việt…" value="${esc(DQ)}" style="width:100%;font-size:1.05rem;padding:11px 56px 11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)"><button id="hwbtn" title="Tra bằng viết tay" aria-label="Tra bằng viết tay" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);width:42px;height:38px;border:0;border-radius:8px;background:${HWON?'var(--jade)':'var(--sunk)'};color:${HWON?'#fff':'var(--ink)'};font-size:1.15rem;cursor:pointer">✍</button></div></div>${HWON?hwPanelHTML():''}
     <div id="dres">${WD?'':'<p class="muted small"><span class="spin"></span> Đang tải từ điển…</p>'}</div>`;
   if(!WD){ loadWD().then(()=>{ DIDX=null; if(view==='tu-dien') renderDict(); }).catch(()=>{ const b=$('#dres'); if(b) b.innerHTML='<p class="small muted">Không tải được dữ liệu chữ (cần mạng lần đầu).</p>'; }); return; }
+  $('#hwbtn').onclick=()=>{ HWON=!HWON; renderDict(); };
+  if(HWON) hwBind();
   const inp=$('#dq'); let t=null;
   inp.oninput=()=>{ clearTimeout(t); t=setTimeout(()=>{ DQ=inp.value; DSEL=null; dictShow(); },180); };
   inp.onkeydown=ev=>{ if(ev.key==='Enter'){ const r=dictSearch(inp.value); DQ=inp.value; if(r.length){ DSEL=r[0].hz; dictShow(); inp.blur(); } } };
   dictShow();
-  if(!DSEL&&!DQ) setTimeout(()=>inp.focus(),50);
+  if(!DSEL&&!DQ&&!HWON) setTimeout(()=>inp.focus(),50);
 }
 document.addEventListener('click',ev=>{ if(view!=='tu-dien') return;
   const s=ev.target.closest&&ev.target.closest('[data-dsel]'); if(s){ ev.preventDefault(); DSEL=s.dataset.dsel; if(!dictIndex().some(x=>x.hz===DSEL)){ DQ=DSEL; DSEL=null; const i=$('#dq'); if(i) i.value=DQ; } dictShow(); return; }
