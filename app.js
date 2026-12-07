@@ -682,7 +682,7 @@ function renderWrite(){
    <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">
     <label class="chip" style="cursor:pointer;min-height:44px;display:inline-flex;align-items:center;gap:6px"><input type="checkbox" id="whw" ${s.hwOnly?'checked':''}> Chỉ chữ viết tay HSK 3.0</label>
     <label class="small">Ô lưới <select id="wgrid" style="min-height:44px"><option value="tian" ${s.grid==='tian'?'selected':''}>田 điền tự cách</option><option value="mi" ${s.grid==='mi'?'selected':''}>米 mễ tự cách</option></select></label>
-    <label class="small">Chữ mới/ngày <select id="wnpd" style="min-height:44px">${[5,8,10,15,20].map(n=>`<option ${n===s.newPerDay?'selected':''}>${n}</option>`).join('')}</select></label></div>
+    <label class="small">Chữ mới/ngày <select id="wnpd" style="min-height:44px">${[...new Set([0,5,8,10,15,20,s.newPerDay])].sort((a,b)=>a-b).map(n=>`<option ${n===s.newPerDay?'selected':''}>${n}</option>`).join('')}</select></label></div>
    <h3 style="margin-top:16px">${pool.length} chữ · bấm vào chữ để học</h3>
    <p class="small muted" style="margin:0 0 6px"><span style="padding:0 6px;border-radius:4px;${col.lrn}">đang học</span> <span style="padding:0 6px;border-radius:4px;${col.due}">đến hạn</span> <span style="padding:0 6px;border-radius:4px;${col.mat}">đã vững</span></p>
    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:6px">${pool.map(c=>`<button class="btn" data-wc="${esc(c)}" style="font-family:'Noto Serif SC',serif;font-size:1.35rem;padding:4px;${col[st(c)]}" title="${esc(WD[c].py+' · '+WD[c].hv)}">${esc(c)}</button>`).join('')}</div>`;
@@ -942,6 +942,14 @@ function renderSettings(){
      <li>Dán key ở trên, chọn đúng Region, bấm <b>Lưu &amp; kiểm tra</b>.</li></ol>
      <p class="note">Gói F0 tự dừng khi hết 5 giờ/tháng (không tính tiền). Mỗi câu khoảng 2–5 giây → vài nghìn lần chấm/tháng.</p></details>
    </div>
+   <h3>Giới hạn mỗi ngày</h3>
+   <div class="card list">
+    <div class="field">Từ mới tối đa mỗi ngày (Ôn từ)<input id="lnew" type="number" inputmode="numeric" min="0" max="200" value="${SR.newPerDay}"></div>
+    <div class="field">Lượt ôn tối đa mỗi ngày (Ôn từ), 0 = không giới hạn<input id="lrev" type="number" inputmode="numeric" min="0" max="1000" value="${SR.revPerDay||0}"></div>
+    <div class="field">Chữ mới tối đa mỗi ngày (Luyện viết)<input id="lwnew" type="number" inputmode="numeric" min="0" max="100" value="${WR.set.newPerDay}"></div>
+    <p class="note" style="margin:0">Hôm nay: đã học ${dayS().n} từ mới, ôn ${dayS().rv||0} lượt; luyện viết ${WR.set.newToday||0} chữ mới. Từ đang học dở (bước 1 phút / 10 phút) luôn được ôn tiếp, không tính vào giới hạn. Từ quá hạn do giới hạn sẽ dồn sang hôm sau.</p>
+    <div class="row"><button class="btn pri" id="lsv">Lưu giới hạn</button></div>
+   </div>
    <h3>Hồ sơ</h3>
    <div class="card list">
     <div class="field">Tên tiếng Trung<input id="nm" value="${esc(ST.prof.name)}"></div>
@@ -950,7 +958,7 @@ function renderSettings(){
     <div class="field">Đồng bộ từ Sổ Từ HSK: dán đoạn đã sao chép từ mục “Xuất tiến trình sang ứng dụng Luyện nói”<textarea id="swin" placeholder="Dán đoạn JSON vào đây" style="min-height:90px;font-size:.8rem"></textarea></div>
     <div class="row"><button class="btn" id="swgo">Nhập đoạn đã dán</button><label class="btn" style="cursor:pointer">Chọn file Sổ Từ HSK<input type="file" id="swf" accept=".json,.txt,application/json,text/plain" hidden></label></div>
     <p class="note" style="margin-top:0">Nút “Nhập tiến độ từ file” nhận cả file xuất của ứng dụng này lẫn file tiến trình Sổ Từ HSK (.json hoặc .txt), tự nhận ra loại file.</p>
-    <p class="note">Tiến độ lưu trong trình duyệt của máy này. Dùng Xuất/Nhập để chuyển sang máy khác. Phiên bản ứng dụng: v22.</p>
+    <p class="note">Tiến độ lưu trong trình duyệt của máy này. Dùng Xuất/Nhập để chuyển sang máy khác. Phiên bản ứng dụng: v23.</p>
    </div>`;
   $('#test').onclick=async()=>{ ST.az.key=$('#k').value.trim(); ST.az.region=$('#rg').value; ST.az.ok=false; save(); const tr=$('#tr');
     if(!ST.az.key){ tr.textContent='Chưa nhập key.'; render(); return; }
@@ -959,8 +967,11 @@ function renderSettings(){
     try{ const T='您好！我叫乔。'; const b=await refBuffer(T); if(!b) throw new Error('chưa tải được giọng mẫu, kiểm tra mạng rồi thử lại'); const x=await to16k(b); const j=await azAssess(x,T); if(j&&j.nomatch) throw new Error('Azure không nhận ra giọng mẫu'); const r=azPerChar(j,T);
       if(!r) throw new Error('Không có kết quả'); ST.az.ok=true; save(); tr.textContent=`✓ Kết nối được. Giọng mẫu “您好！我叫乔。” đạt ${Math.round(r.pron)} điểm.`; $('#azb').textContent='Chấm Azure'; $('#azb').classList.add('on'); }
     catch(e){ tr.textContent='✗ Chưa được: '+(/401|403|Unauthorized|invalid subscription/i.test(e.message)?'key hoặc region chưa đúng.':e.message); } };
+  $('#lsv').onclick=()=>{ const cl=(v,a,b,d)=>{ v=parseInt(v,10); return isNaN(v)?d:Math.min(b,Math.max(a,v)); };
+    SR.newPerDay=cl($('#lnew').value,0,200,20); SR.revPerDay=cl($('#lrev').value,0,1000,0); WR.set.newPerDay=cl($('#lwnew').value,0,100,8);
+    SR.cur=null; SR.shown=false; srsSave(); wSave(); toast(`Đã lưu: ${SR.newPerDay} từ mới, ${SR.revPerDay||'không giới hạn'} lượt ôn, ${WR.set.newPerDay} chữ viết mới mỗi ngày.`); render(); };
   $('#sv').onclick=()=>{ ST.prof.name=$('#nm').value.trim()||'乔'; ST.rate=+$('#rt').value; save(); toast('Đã lưu.'); };
-  $('#exp').onclick=()=>{ const d={...ST,az:{region:ST.az.region},_v:2,_srs:{c:SR.c,newPerDay:SR.newPerDay},_path:PT,_write:WR}; const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'})); a.download='luyen-noi-tien-do.json'; a.click(); };
+  $('#exp').onclick=()=>{ const d={...ST,az:{region:ST.az.region},_v:2,_srs:{c:SR.c,newPerDay:SR.newPerDay,revPerDay:SR.revPerDay},_path:PT,_write:WR}; const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'})); a.download='luyen-noi-tien-do.json'; a.click(); };
   const swImport=d=>{
     if(!d||d.src!=='so-tu-hsk'||!d.c){ toast('Đây không phải tiến trình của Sổ Từ HSK.'); return false; }
     let nc=0, np=0;
@@ -1262,12 +1273,12 @@ function bindTokens(){
 
 /* ---------- Ôn từ: thẻ lặp lại ngắt quãng (SM-2 rút gọn, theo Sổ Từ HSK) ---------- */
 const SRSKEY='luyennoi-srs-v1';
-let SR={c:{}, day:null, newPerDay:20, cur:null, shown:false};
+let SR={c:{}, day:null, newPerDay:20, revPerDay:0, cur:null, shown:false};
 try{ const s=JSON.parse(localStorage.getItem(SRSKEY)||'null'); if(s) SR=Object.assign(SR,s); }catch(e){}
-function srsSave(){ try{ localStorage.setItem(SRSKEY,JSON.stringify({c:SR.c,day:SR.day,newPerDay:SR.newPerDay})); }catch(e){} }
+function srsSave(){ try{ localStorage.setItem(SRSKEY,JSON.stringify({c:SR.c,day:SR.day,newPerDay:SR.newPerDay,revPerDay:SR.revPerDay})); }catch(e){} }
 const MINS=6e4, DAYS=864e5, STEPS=[1,10], RELEARN=10, GRAD=1, EASY_GRAD=4, START_EF=2.5, MIN_EF=1.3, MATURE=21;
 const todayN=()=>Math.floor((Date.now()-new Date().getTimezoneOffset()*MINS)/DAYS);
-function dayS(){ const t=todayN(); if(!SR.day||SR.day.d!==t) SR.day={d:t,n:0,r:0}; return SR.day; }
+function dayS(){ const t=todayN(); if(!SR.day||SR.day.d!==t) SR.day={d:t,n:0,r:0,rv:0}; if(SR.day.rv==null) SR.day.rv=0; return SR.day; }
 function allWords(){ const out=[]; if(!HSK) return out; for(const L of HSK) for(const les of L.lessons) for(const it of les.items){ out.push({id:it.hz,hz:it.hz,py:it.py,vi:it.vi,em:it.em,ex:it.ex,exp:it.exp,exv:it.exv,tw:it.tw,te:it.te,lv:L.lv,lesson:les.k,title:les.title}); } return out; }
 function srsSchedule(c0,g,now){
   const t=todayN(); const c=c0?{...c0}:{q:'new',st:0,iv:0,ef:START_EF,r:0,l:0};
@@ -1298,7 +1309,8 @@ function srsBuckets(){
 }
 function srsPick(){
   const b=srsBuckets(), now=Date.now();
-  const due=[...b.learn.sort((x,y)=>SR.c[x.id].due-SR.c[y.id].due), ...b.rev];
+  const revOk=!SR.revPerDay||dayS().rv<SR.revPerDay;
+  const due=[...b.learn.sort((x,y)=>SR.c[x.id].due-SR.c[y.id].due), ...(revOk?b.rev:[])];
   if(due.length) return due[0];
   if(dayS().n<SR.newPerDay && b.fresh.length) return b.fresh[Math.floor(Math.random()*Math.min(b.fresh.length,50))];
   return null;
@@ -1306,7 +1318,7 @@ function srsPick(){
 function srsGrade(g){
   const w=SR.cur; if(!w||!SR.shown) return;
   const d=dayS(); SR.undo={w, id:w.id, had:!!SR.c[w.id], prev:SR.c[w.id]?{...SR.c[w.id]}:null, day:{...d}};
-  if(!SR.c[w.id]) d.n++; d.r++;
+  if(!SR.c[w.id]) d.n++; else if(SR.c[w.id].q==='review') d.rv=(d.rv||0)+1; d.r++;
   SR.c[w.id]=srsSchedule(SR.c[w.id],g,Date.now()); srsSave();
   SR.shown=false; SR.cur=srsPick(); renderSRS();
 }
@@ -1326,7 +1338,7 @@ function srsDeckCard(){
   const w=SR.cur;
   let card;
   if(!w){
-    card=`<div class="card" style="text-align:center;padding:28px 16px"><h2>Xong lượt hôm nay</h2><p class="muted small" style="margin:8px 0 0">Đã ôn ${d.r} lần. Hẹn lại vào ngày mai, hoặc tăng số từ mới mỗi ngày trong Cài đặt.</p></div>`;
+    card=`<div class="card" style="text-align:center;padding:28px 16px"><h2>Xong lượt hôm nay</h2><p class="muted small" style="margin:8px 0 0">Đã ôn ${d.r} lần${SR.revPerDay&&d.rv>=SR.revPerDay&&b.rev.length?`, đã chạm giới hạn ${SR.revPerDay} lượt ôn/ngày (còn ${b.rev.length} từ đến hạn để dành sang mai)`:''}. Hẹn lại vào ngày mai, hoặc đổi giới hạn từ mới / lượt ôn mỗi ngày trong Cài đặt.</p></div>`;
   } else {
     const c=SR.c[w.id], stage=!c?'Từ mới':c.q==='review'?(c.iv>=MATURE?'Đã thuộc':'Đang nhớ'):'Đang học';
     const now=Date.now();
@@ -1345,7 +1357,7 @@ function srsDeckCard(){
       ${SR.shown?body:`<div style="padding:0 14px 14px"><button class="btn pri" id="srs-show" style="width:100%">Hiện đáp án <small style="opacity:.7">(Space / Enter)</small></button></div>`}
     </div>`;
   }
-  return `<div class="row" style="justify-content:space-between;margin-bottom:8px"><h2>Ôn hôm nay</h2><span class="small muted">Còn ${left} từ mới hôm nay</span></div>
+  return `<div class="row" style="justify-content:space-between;margin-bottom:8px"><h2>Ôn hôm nay</h2><span class="small muted">Còn ${left}/${SR.newPerDay} từ mới${SR.revPerDay?` · ${Math.max(0,SR.revPerDay-(d.rv||0))}/${SR.revPerDay} lượt ôn`:''} hôm nay</span></div>
    <div class="card" style="margin-bottom:12px"><div class="row" style="justify-content:space-between" class="small">
      <span class="small">Cần ôn: <b>${b.learn.length+b.rev.length}</b></span><span class="small">Từ mới: <b>${b.fresh.length}</b></span><span class="small">Đã thuộc: <b>${mature}</b> (${pct}%)</span></div>
      <div style="height:6px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:8px"><i style="display:block;height:100%;width:${pct}%;background:var(--jade)"></i></div></div>
