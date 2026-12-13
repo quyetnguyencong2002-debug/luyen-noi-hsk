@@ -529,10 +529,11 @@ const radLabel=r=>esc(r.p)+(radOther(r).length?`<span style="font-size:.55em;opa
 const capW=s=>String(s||'').replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase());
 function openTopic(k,extra){ go('luyen',{topic:Object.assign({k,mode:k==='mw'?'learn':'list',grp:'Tất cả',filt:'common'},extra||{})}); }
 function topicsCardHTML(){
-  return `<div class="card" style="padding:12px;margin:10px 0"><div class="row" style="justify-content:space-between"><b>Chuyên đề</b><span class="small muted">Học riêng, không khoá theo bài</span></div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
-     <button class="btn" data-topic="mw" style="flex-direction:column;align-items:flex-start;gap:2px;padding:10px"><b style="font-size:1.05rem">个 本 张 · Lượng từ</b><span class="small muted">46 lượng từ · luyện tập${TP.mw.n?` · tốt nhất ${Math.round(TP.mw.best*100)}%`:''}</span></button>
-     <button class="btn" data-topic="rad" style="flex-direction:column;align-items:flex-start;gap:2px;padding:10px"><b style="font-size:1.05rem">亻 氵 扌 · 214 bộ thủ</b><span class="small muted">Tên Hán Việt · chữ ví dụ · trò chơi${TP.rad.n?` · tốt nhất ${Math.round(TP.rad.best*100)}%`:''}</span></button>
+  const B='flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:3px;padding:10px;min-width:0;width:100%;white-space:normal;text-align:left;overflow:hidden;height:auto';
+  return `<div class="card" style="padding:12px;margin:10px 0"><b>Chuyên đề</b> <span class="small muted">· học riêng, không khoá theo bài</span>
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:8px">
+     <button class="btn" data-topic="mw" style="${B}"><span style="font-family:'Noto Serif SC',serif;font-size:1.3rem;line-height:1.2">个 本 张</span><b>Lượng từ</b><span class="small muted" style="line-height:1.3">46 lượng từ${TP.mw.n?` · tốt nhất ${Math.round(TP.mw.best*100)}%`:''}</span></button>
+     <button class="btn" data-topic="rad" style="${B}"><span style="font-family:'Noto Serif SC',serif;font-size:1.3rem;line-height:1.2">亻 氵 扌</span><b>214 bộ thủ</b><span class="small muted" style="line-height:1.3">Hán Việt · trò chơi${TP.rad.n?` · tốt nhất ${Math.round(TP.rad.best*100)}%`:''}</span></button>
     </div></div>`;
 }
 function renderTopic(){
@@ -1107,7 +1108,7 @@ function renderSettings(){
     <div class="field">Đồng bộ từ Sổ Từ HSK: dán đoạn đã sao chép từ mục “Xuất tiến trình sang ứng dụng Luyện nói”<textarea id="swin" placeholder="Dán đoạn JSON vào đây" style="min-height:90px;font-size:.8rem"></textarea></div>
     <div class="row"><button class="btn" id="swgo">Nhập đoạn đã dán</button><label class="btn" style="cursor:pointer">Chọn file Sổ Từ HSK<input type="file" id="swf" accept=".json,.txt,application/json,text/plain" hidden></label></div>
     <p class="note" style="margin-top:0">Nút “Nhập tiến độ từ file” nhận cả file xuất của ứng dụng này lẫn file tiến trình Sổ Từ HSK (.json hoặc .txt), tự nhận ra loại file.</p>
-    <p class="note">Tiến độ lưu trong trình duyệt của máy này. Dùng Xuất/Nhập để chuyển sang máy khác. Phiên bản ứng dụng: v24.</p>
+    <p class="note">Tiến độ lưu trong trình duyệt của máy này. Dùng Xuất/Nhập để chuyển sang máy khác. Phiên bản ứng dụng: v25.</p>
    </div>`;
   $('#test').onclick=async()=>{ ST.az.key=$('#k').value.trim(); ST.az.region=$('#rg').value; ST.az.ok=false; save(); const tr=$('#tr');
     if(!ST.az.key){ tr.textContent='Chưa nhập key.'; render(); return; }

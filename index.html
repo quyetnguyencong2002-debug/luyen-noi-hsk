@@ -43,7 +43,7 @@ h2{font-size:1.15rem;margin:0 0 4px} h3{font-size:.74rem;letter-spacing:.06em;te
 .btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 14px;font-weight:600;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .btn.pri{background:var(--jade);border-color:var(--jade);color:var(--surface)}
 .btn.sm{min-height:36px;padding:6px 10px;font-size:.85rem}
-.btn svg{width:18px;height:18px;flex:none}.btn{white-space:nowrap}
+.btn svg{width:18px;height:18px;flex:none}.btn{white-space:nowrap}.btn[data-qo],.btn[data-qs],.btn[data-dict],.btn[data-rsel],.btn[data-topic]{white-space:normal;max-width:100%}.btn[data-qo],.btn[data-qs]{text-align:left}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .chip{border:1px solid var(--line);background:var(--surface);padding:6px 12px;border-radius:99px;font-size:.88rem;font-weight:500;min-height:36px}
 .chip[aria-pressed="true"]{background:var(--jade);border-color:var(--jade);color:var(--surface)}
@@ -154,6 +154,6 @@ ol.steps{padding-left:20px;margin:6px 0;font-size:.9rem} ol.steps li{margin:4px 
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="lib/speech-sdk.min.js" defer></script>
 <script src="pitch.js"></script>
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>
