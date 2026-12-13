@@ -299,7 +299,7 @@ function render(){
   const azb=$('#azb'); azb.textContent=ST.az.ok?'Chấm Azure':'Chấm cơ bản'; azb.classList.toggle('on',!!ST.az.ok);
   if(!HSK){ V.innerHTML='<p class="muted"><span class="spin"></span> Đang tải dữ liệu…</p>'; return; }
   if(view==='hoi-thoai') return SUB?renderChat():renderScenarios();
-  if(view==='luyen') return SUB&&SUB.gram?renderGrammar():SUB&&SUB.ptest?renderPTest():SUB&&SUB.item!=null?renderDrill():SUB&&SUB.lesson?renderLesson():renderLessons();
+  if(view==='luyen') return SUB&&SUB.topic?renderTopic():SUB&&SUB.gram?renderGrammar():SUB&&SUB.ptest?renderPTest():SUB&&SUB.item!=null?renderDrill():SUB&&SUB.lesson?renderLesson():renderLessons();
   if(view==='on-tu') return renderSRS();
   if(view==='tu-dien') return renderDict();
   if(view==='viet') return renderWrite();
@@ -497,6 +497,7 @@ function renderLessons(){
   const lvs=[...new Set(PATH.map(x=>x.lv))], lv=ST.prof.lvView||1, L=PATH.filter(x=>x.lv===lv);
   const fin=PT.passed['f'+lv], fu=pFinalUnlocked(lv);
   V.innerHTML=`<h2>Lộ trình HSK</h2><p class="muted small">Qua bài (≥ 90%) mới mở bài sau. Cuối mỗi cấp có thi thử. Từ của bài mở sẽ vào mục Ôn hôm nay.</p>
+   ${topicsCardHTML()}
    <div class="row" style="margin:10px 0">${lvs.map(x=>`<button class="chip" data-lv="${x}" aria-pressed="${x===lv}">HSK ${x} · ${PATH.filter(y=>y.lv===x&&PT.passed[y.n]).length}/${PATH.filter(y=>y.lv===x).length}</button>`).join('')}</div>
    <div class="list">${L.map(les=>{ const un=pUnlocked(les.n), p=PT.passed[les.n], seen=les.w.filter(h=>SR.c[h]).length;
      return `<div class="card" style="padding:12px;${un?'':'opacity:.6'}"><div class="row" style="justify-content:space-between"><b>${les.k}. ${esc(les.t)}</b><span class="small" style="color:${p?'var(--jade)':'var(--muted)'}">${p?'✓ Đã qua':un?`${seen}/${les.w.length} từ`:'🔒 Khóa'}</span></div>
@@ -507,7 +508,154 @@ function renderLessons(){
   V.querySelectorAll('[data-learn]').forEach(b=>b.onclick=()=>{ const les=PATH.find(x=>x.n===+b.dataset.learn); const H=hskLessonFor(les); go('luyen',{lesson:H}); });
   V.querySelectorAll('[data-test]').forEach(b=>b.onclick=()=>startPathTest(b.dataset.test));
   V.querySelectorAll('[data-gram]').forEach(b=>b.onclick=()=>openGrammar(+b.dataset.gram));
+  V.querySelectorAll('[data-topic]').forEach(b=>b.onclick=()=>openTopic(b.dataset.topic));
 }
+/* ---------- Chuyên đề: Lượng từ & 214 bộ thủ ---------- */
+const TKEY='luyennoi-topic-v1'; let TP={mw:{best:0,n:0},rad:{best:0,n:0,ok:{}}};
+try{ const s=JSON.parse(localStorage.getItem(TKEY)||'null'); if(s) TP=Object.assign(TP,s); }catch(e){}
+const tSave=()=>{ try{ localStorage.setItem(TKEY,JSON.stringify(TP)); }catch(e){} };
+let MWD=null, RADD=null, RFORM=null;
+async function loadTopic(k){
+  if(k==='mw'&&!MWD) MWD=await (await fetch('data/measure.json')).json();
+  if(k==='rad'&&!RADD){ RADD=await (await fetch('data/radicals.json')).json(); RFORM={}; RADD.forEach((r,i)=>r.f.forEach(f=>(RFORM[f]=RFORM[f]||[]).push(i))); }
+  if(k==='rad'&&!WD) await loadWD().catch(()=>{});
+}
+function radOfChar(c){ const d=WD&&WD[c]; if(!d||!d.rad||!RFORM) return -1;
+  let r={'⺀':'冫','⺼':'肉','母':'毋','民':'氏','肀':'聿','虎':'虍','西':'襾'}[d.rad]||d.rad;
+  if(r==='阝') r=String(d.comp||'').startsWith('阝')?'阜':'邑';
+  const x=RFORM[r]; return x?x[0]:-1; }
+const radOther=r=>[r.r,...r.v].filter((v,i,a)=>v!==r.p&&a.indexOf(v)===i);
+const radLabel=r=>esc(r.p)+(radOther(r).length?`<span style="font-size:.55em;opacity:.7"> ${esc(radOther(r).join(' '))}</span>`:'');
+const capW=s=>String(s||'').replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase());
+function openTopic(k,extra){ go('luyen',{topic:Object.assign({k,mode:k==='mw'?'learn':'list',grp:'Tất cả',filt:'common'},extra||{})}); }
+function topicsCardHTML(){
+  return `<div class="card" style="padding:12px;margin:10px 0"><div class="row" style="justify-content:space-between"><b>Chuyên đề</b><span class="small muted">Học riêng, không khoá theo bài</span></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+     <button class="btn" data-topic="mw" style="flex-direction:column;align-items:flex-start;gap:2px;padding:10px"><b style="font-size:1.05rem">个 本 张 · Lượng từ</b><span class="small muted">46 lượng từ · luyện tập${TP.mw.n?` · tốt nhất ${Math.round(TP.mw.best*100)}%`:''}</span></button>
+     <button class="btn" data-topic="rad" style="flex-direction:column;align-items:flex-start;gap:2px;padding:10px"><b style="font-size:1.05rem">亻 氵 扌 · 214 bộ thủ</b><span class="small muted">Tên Hán Việt · chữ ví dụ · trò chơi${TP.rad.n?` · tốt nhất ${Math.round(TP.rad.best*100)}%`:''}</span></button>
+    </div></div>`;
+}
+function renderTopic(){
+  const T=SUB.topic;
+  if((T.k==='mw'&&!MWD)||(T.k==='rad'&&(!RADD||!WD))){ V.innerHTML='<p class="muted"><span class="spin"></span> Đang tải chuyên đề…</p>'; loadTopic(T.k).then(()=>{ if(SUB&&SUB.topic===T) render(); }).catch(()=>{ V.innerHTML='<p class="muted">Không tải được dữ liệu (cần mạng lần đầu).</p>'; }); return; }
+  const tabs=(T.k==='mw'?[['learn','Học'],['rules','Quy tắc'],['quiz','Luyện tập']]:[['list','Danh sách'],['quiz','Trò chơi']]);
+  const head=`<div class="row" style="justify-content:space-between;margin-bottom:8px"><button class="btn sm" id="tback">← Lộ trình</button><h2 style="margin:0">${T.k==='mw'?'Lượng từ':'214 bộ thủ'}</h2><span></span></div>
+    <div class="row" style="gap:6px;margin-bottom:10px">${tabs.map(([m,l])=>`<button class="chip" data-tm="${m}" aria-pressed="${T.mode===m||(m==='quiz'&&T.mode==='quiz')}">${l}</button>`).join('')}</div>`;
+  let body='';
+  if(T.mode==='quiz') body=T.q?tQuizHTML(T):tQuizStartHTML(T);
+  else if(T.k==='mw') body=T.mode==='rules'?mwRulesHTML():mwLearnHTML(T);
+  else body=T.sel!=null?radDetailHTML(T):radListHTML(T);
+  V.innerHTML=head+body;
+  $('#tback').onclick=()=>go('luyen');
+  V.querySelectorAll('[data-tm]').forEach(b=>b.onclick=()=>{ T.mode=b.dataset.tm; T.q=null; T.sel=null; render(); window.scrollTo(0,0); });
+  V.querySelectorAll('[data-tg]').forEach(b=>b.onclick=()=>{ T.grp=b.dataset.tg; render(); });
+  V.querySelectorAll('[data-tf]').forEach(b=>b.onclick=()=>{ T.filt=b.dataset.tf; render(); });
+  V.querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>playRef(b.dataset.say));
+  V.querySelectorAll('[data-dict]').forEach(b=>b.onclick=()=>{ DQ=b.dataset.dict; DSEL=b.dataset.dict; go('tu-dien'); });
+  V.querySelectorAll('[data-rsel]').forEach(b=>b.onclick=()=>{ T.sel=+b.dataset.rsel; render(); window.scrollTo(0,0); });
+  const rb=$('#rback'); if(rb) rb.onclick=()=>{ T.sel=null; render(); };
+  const rs=$('#rq'); if(rs){ rs.oninput=()=>{ T.qs=rs.value; const p=rs.selectionStart; render(); const n=$('#rq'); n.focus(); n.setSelectionRange(p,p); }; }
+  V.querySelectorAll('[data-qs]').forEach(b=>b.onclick=()=>tQuizStart(T,b.dataset.qs));
+  V.querySelectorAll('[data-qo]').forEach(b=>b.onclick=()=>tPick(+b.dataset.qo));
+  const nx=$('#qnext'); if(nx) nx.onclick=tNext;
+}
+/* Lượng từ */
+function mwLearnHTML(T){
+  const G=['Tất cả',...new Set(MWD.m.map(x=>x.g))], L=MWD.m.filter(x=>T.grp==='Tất cả'||x.g===T.grp);
+  return `<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">${G.map(g=>`<button class="chip" data-tg="${esc(g)}" aria-pressed="${g===T.grp}">${esc(g)}</button>`).join('')}</div>
+  <div class="list">${L.map(m=>`<div class="card" style="padding:12px">
+    <div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap"><div class="row" style="gap:10px;align-items:baseline;flex-wrap:wrap"><b style="font-family:'Noto Serif SC',serif;font-size:2rem;line-height:1">${esc(m.w)}</b><span style="color:var(--jade);font-weight:600">${esc(m.py)}</span><span style="color:var(--seal);font-weight:700;letter-spacing:.05em">${esc(m.hv.toUpperCase())}</span></div><button class="btn sm" data-say="${esc(m.w)}">🔊</button></div>
+    <p class="small" style="margin:6px 0">${esc(m.use)}</p>
+    <div class="row" style="gap:6px;flex-wrap:wrap">${m.n.map(([z,v])=>`<button class="btn sm" data-dict="${esc(z)}" title="Tra từ điển">${m.g==='Động lượng'?esc(z)+' + '+esc(m.w):'一'+esc(m.w)+esc(z)} <span class="small muted">${esc(v)}</span></button>`).join('')}</div>
+    <div style="background:var(--sunk);border-radius:10px;padding:8px 10px;margin-top:8px"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span style="font-family:'Noto Serif SC',serif;font-size:1.1rem">${esc(m.ex[0])}</span><button class="btn sm" data-say="${esc(m.ex[0])}">🔊</button></div><div class="small" style="color:var(--jade)">${esc(m.ex[1])}</div><div class="small muted">${esc(m.ex[2])}</div></div>
+  </div>`).join('')}</div>`;
+}
+function mwRulesHTML(){
+  return `<div class="list">${MWD.rules.map(([t,d,e],i)=>`<div class="card" style="padding:12px"><b>${i+1}. ${esc(t)}</b><p class="small" style="margin:6px 0">${esc(d)}</p><div class="row" style="justify-content:space-between;background:var(--sunk);border-radius:10px;padding:8px 10px;flex-wrap:nowrap"><span style="font-family:'Noto Serif SC',serif;font-size:1.1rem">${esc(e)}</span><button class="btn sm" data-say="${esc(e.replace(/[\s/·]+/g,'，'))}">🔊</button></div></div>`).join('')}</div>`;
+}
+/* Bộ thủ */
+function radListHTML(T){
+  const q=unmark(T.qs||'').trim();
+  let L=RADD.map((r,i)=>[r,i]);
+  if(q) L=L.filter(([r])=>unmark(r.hv).includes(q)||unmark(r.vi).includes(q)||r.f.includes(T.qs.trim())||String(r.n)===q);
+  else if(T.filt==='common') L=L.filter(([r])=>r.cnt>=3).sort((a,b)=>b[0].cnt-a[0].cnt);
+  const known=Object.keys(TP.rad.ok||{}).filter(k=>TP.rad.ok[k]>=2).length;
+  const tile=([r,i])=>`<button class="btn" data-rsel="${i}" style="flex-direction:column;gap:0;padding:6px 4px;min-height:84px;overflow:hidden;min-width:0"><span style="font-family:'Noto Serif SC',serif;font-size:1.7rem;line-height:1.1">${radLabel(r)}</span><b class="small" style="color:var(--seal)">${esc(capW(r.hv))}</b><span class="small muted" style="font-size:.7rem;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.vi.replace(/\s*\(.*\)/,''))}</span>${TP.rad.ok&&TP.rad.ok[r.n]>=2?'<span class="small" style="color:var(--jade);font-size:.7rem">✓ thuộc</span>':''}</button>`;
+  const grid=a=>`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px">${a.map(tile).join('')}</div>`;
+  let body;
+  if(!q&&T.filt==='stroke'){ const S=[...new Set(RADD.map(r=>r.s))]; body=S.map(s=>`<div class="small muted" style="font-weight:700;margin:12px 0 6px">${s} nét</div>`+grid(L.filter(([r])=>r.s===s))).join(''); }
+  else body=grid(L);
+  return `<input id="rq" type="search" placeholder="Tìm theo tên Hán Việt, nghĩa, chữ hoặc số thứ tự…" value="${esc(T.qs||'')}" style="width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);margin-bottom:8px">
+   <div class="row" style="gap:6px;margin-bottom:6px"><button class="chip" data-tf="common" aria-pressed="${T.filt==='common'}">Hay gặp trong HSK (${RADD.filter(r=>r.cnt>=3).length})</button><button class="chip" data-tf="stroke" aria-pressed="${T.filt==='stroke'}">Đủ 214 bộ theo số nét</button></div>
+   <p class="small muted" style="margin:0 0 8px">Đã thuộc ${known}/214 bộ (đúng ≥ 2 lần trong trò chơi). Chữ to là dạng hay gặp trong chữ giản thể, chữ nhỏ là dạng gốc hoặc biến thể khác.</p>${body}`;
+}
+function radDetailHTML(T){
+  const r=RADD[T.sel];
+  return `<div class="card" style="padding:0;overflow:hidden"><div class="row" style="justify-content:space-between;padding:10px 14px"><button class="btn sm" id="rback">← Danh sách</button><span class="small muted">Bộ số ${r.n} · ${r.s} nét</span></div>
+   <div style="text-align:center;padding:6px 14px 14px"><div style="font-family:'Noto Serif SC',serif;font-size:5rem;line-height:1.1;color:var(--seal)">${esc(r.p)}</div>
+    <div style="font-size:1.3rem;font-weight:700;letter-spacing:.06em;color:var(--seal)">BỘ ${esc(r.hv.toUpperCase())}</div><div style="font-size:1.1rem;margin-top:2px">${esc(r.vi)}</div>
+    ${radOther(r).length||r.t?`<div class="small muted" style="margin-top:6px">${radOther(r).length?`Các dạng khác: <b style="font-family:'Noto Serif SC',serif;font-size:1.3rem;color:var(--ink)">${esc(radOther(r).join(' '))}</b>`:''}${r.t?` · Phồn thể: <b style="font-family:'Noto Serif SC',serif;font-size:1.2rem">${esc(r.t)}</b>`:''}</div>`:''}</div>
+   <div style="border-top:1px dashed var(--line);padding:14px"><div class="small muted" style="font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px">Chữ trong app có bộ này (${r.cnt})</div>
+    ${r.ex.length?`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:6px">${r.ex.map(c=>{ const d=WD[c]||{}; return `<button class="btn" data-dict="${esc(c)}" style="flex-direction:column;gap:0;padding:6px 2px"><span style="font-family:'Noto Serif SC',serif;font-size:1.6rem;line-height:1.1">${esc(c)}</span><b class="small" style="color:var(--seal);font-size:.7rem">${esc(d.hv||'')}</b><span class="small muted" style="font-size:.68rem;line-height:1.15">${esc(String(d.vi||'').split(/[,;]/)[0].slice(0,14))}</span></button>`; }).join('')}</div>${r.cnt>r.ex.length?`<p class="small muted" style="margin:6px 0 0">Hiện ${r.ex.length} chữ dễ nhất. Bấm chữ để tra từ điển.</p>`:'<p class="small muted" style="margin:6px 0 0">Bấm chữ để tra từ điển.</p>'}`:'<p class="small muted">Chưa có chữ nào trong 1.524 chữ của app dùng bộ này làm bộ chính.</p>'}
+   </div></div>`;
+}
+/* Luyện tập chung */
+function tQuizStartHTML(T){
+  if(T.k==='mw') return `<div class="card" style="padding:14px"><p style="margin:0 0 8px">10 câu: chọn lượng từ đúng cho danh từ hoặc câu. Phím 1–4 để chọn, Enter để sang câu sau.</p><button class="btn pri" data-qs="mw">Bắt đầu</button>${TP.mw.n?`<p class="small muted" style="margin:8px 0 0">Đã làm ${TP.mw.n} lượt · tốt nhất ${Math.round(TP.mw.best*100)}%</p>`:''}</div>`;
+  return `<div class="card" style="padding:14px"><p style="margin:0 0 10px">Mỗi lượt 10 câu. Phím 1–4 để chọn, Enter để sang câu sau.</p>
+   <div class="list"><button class="btn" data-qs="r2m" style="justify-content:flex-start">🧩 Nhìn bộ → chọn tên Hán Việt và nghĩa</button><button class="btn" data-qs="c2r" style="justify-content:flex-start">🔍 Nhìn chữ → tìm bộ thủ của chữ</button><button class="btn" data-qs="r2c" style="justify-content:flex-start">🎯 Nhìn bộ → chọn chữ có bộ đó</button></div>
+   <div class="row" style="gap:6px;margin-top:10px"><button class="chip" data-tf="common" aria-pressed="${T.filt!=='all'}">Bộ hay gặp</button><button class="chip" data-tf="all" aria-pressed="${T.filt==='all'}">Cả 214 bộ</button></div>
+   ${TP.rad.n?`<p class="small muted" style="margin:8px 0 0">Đã chơi ${TP.rad.n} lượt · tốt nhất ${Math.round(TP.rad.best*100)}%</p>`:''}</div>`;
+}
+const pick=(a,n,ex=[])=>shuf2(a.filter(x=>!ex.includes(x))).slice(0,n);
+function tQuizStart(T,kind){
+  const Q=[];
+  if(kind==='mw'){
+    const valid={}; MWD.m.forEach(m=>m.n.forEach(([z])=>(valid[z]=valid[z]||new Set()).add(m.w)));
+    const pool=MWD.m.filter(m=>m.g!=='Động lượng'), all=MWD.m.map(m=>m.w);
+    shuf2(pool).slice(0,10).forEach((m,i)=>{
+      if(i%3===2){ const s=m.ex[0]; if(s.includes(m.w)){ const wrong=pick(all,3,[m.w]); const o=shuf2([m.w,...wrong]); Q.push({p:`<span style="font-family:'Noto Serif SC',serif;font-size:1.4rem">${esc(s).replace(esc(m.w),'<u>　　</u>')}</span>`,sub:esc(m.ex[2]),o:o.map(esc),a:o.indexOf(m.w),e:`${m.w} (${m.py}): ${m.use}`,say:s}); return; } }
+      const [z,v]=m.n[Math.floor(Math.random()*m.n.length)]; const wrong=pick(all,3,[...valid[z]]); const o=shuf2([m.w,...wrong]);
+      Q.push({p:`<span style="font-family:'Noto Serif SC',serif;font-size:1.6rem">一 <u>　　</u> ${esc(z)}</span>`,sub:esc(v),o:o.map(esc),a:o.indexOf(m.w),e:`${m.w} (${m.py}): ${m.use}${valid[z].size>1?` Cũng nói được: ${[...valid[z]].filter(x=>x!==m.w).join(', ')}.`:''}`,say:'一'+m.w+z});
+    });
+  } else {
+    const pool=RADD.map((r,i)=>i).filter(i=>T.filt==='all'||RADD[i].cnt>=3), withEx=pool.filter(i=>RADD[i].ex.length);
+    const opt=i=>`<span style="font-family:'Noto Serif SC',serif;font-size:1.3rem">${esc(RADD[i].p)}</span> ${esc(capW(RADD[i].hv))}`;
+    for(let k=0;k<10;k++){
+      if(kind==='r2m'){ const i=pool[Math.floor(Math.random()*pool.length)], o=shuf2([i,...pick(pool,3,[i])]);
+        Q.push({p:`<span style="font-family:'Noto Serif SC',serif;font-size:3.2rem;color:var(--seal)">${radLabel(RADD[i])}</span>`,sub:'Bộ này tên gì, nghĩa là gì?',o:o.map(j=>`<b>${esc(capW(RADD[j].hv))}</b> · ${esc(RADD[j].vi)}`),a:o.indexOf(i),e:`Bộ ${capW(RADD[i].hv)} (số ${RADD[i].n}, ${RADD[i].s} nét): ${RADD[i].vi}.`,rn:RADD[i].n});
+      } else if(kind==='c2r'){ const i=withEx[Math.floor(Math.random()*withEx.length)], c=RADD[i].ex[Math.floor(Math.random()*RADD[i].ex.length)], d=WD[c]||{}, o=shuf2([i,...pick(withEx,3,[i])]);
+        Q.push({p:`<span style="font-family:'Noto Serif SC',serif;font-size:3.2rem">${esc(c)}</span>`,sub:`${esc(d.hv||'')} · ${esc(d.py||'')} · ${esc(String(d.vi||'').split(/[;]/)[0])}<br>Chữ này thuộc bộ nào?`,o:o.map(opt),a:o.indexOf(i),e:`${c} thuộc bộ ${capW(RADD[i].hv)} (${RADD[i].vi}).${d.mn?' Cách nhớ: '+d.mn:''}`,rn:RADD[i].n,say:c});
+      } else { const i=withEx[Math.floor(Math.random()*withEx.length)], c=RADD[i].ex[Math.floor(Math.random()*RADD[i].ex.length)];
+        const others=shuf2(withEx.filter(j=>j!==i)).slice(0,3).map(j=>RADD[j].ex[Math.floor(Math.random()*RADD[j].ex.length)]).filter(x=>radOfChar(x)!==i);
+        if(others.length<3){ k--; continue; } const o=shuf2([c,...others]);
+        Q.push({p:`<span style="font-family:'Noto Serif SC',serif;font-size:3.2rem;color:var(--seal)">${radLabel(RADD[i])}</span>`,sub:`Bộ ${esc(capW(RADD[i].hv))} (${esc(RADD[i].vi)}): chữ nào có bộ này?`,o:o.map(x=>`<span style="font-family:'Noto Serif SC',serif;font-size:1.6rem">${esc(x)}</span> <span class="small muted">${esc((WD[x]||{}).hv||'')}</span>`),a:o.indexOf(c),e:`${c} (${(WD[c]||{}).hv||''}): ${(WD[c]||{}).vi||''}.`,rn:RADD[i].n,say:c}); }
+    }
+  }
+  T.q={kind,qs:Q,i:0,pick:null,ok:0,done:false,wrong:[]}; render(); window.scrollTo(0,0);
+}
+function tQuizHTML(T){
+  const Z=T.q;
+  if(Z.done){ const sc=Z.ok/Z.qs.length;
+    return `<div class="card" style="padding:16px;text-align:center"><h2 style="margin:0">${Z.ok}/${Z.qs.length} câu đúng</h2><p class="muted small">${sc>=.9?'Rất tốt!':sc>=.7?'Khá tốt, ôn lại các câu sai bên dưới.':'Xem lại phần Học rồi thử lại nhé.'}</p>
+     ${Z.wrong.length?`<div style="text-align:left;margin:10px 0">${Z.wrong.map(e=>`<p class="small" style="margin:4px 0">✗ ${esc(e)}</p>`).join('')}</div>`:''}
+     <div class="row" style="justify-content:center"><button class="btn pri" data-qs="${Z.kind}">Làm lượt mới</button><button class="btn" data-tm="${T.k==='mw'?'learn':'list'}">${T.k==='mw'?'Về phần Học':'Về danh sách'}</button></div></div>`; }
+  const q=Z.qs[Z.i];
+  return `<div class="small muted" style="margin-bottom:6px">Câu ${Z.i+1}/${Z.qs.length} · đúng ${Z.ok}</div>
+   <div class="card" style="padding:16px;text-align:center"><div>${q.p}</div>${q.sub?`<div class="small muted" style="margin-top:6px">${q.sub}</div>`:''}</div>
+   <div class="list" style="margin-top:10px">${q.o.map((t,k)=>{ const st=Z.pick==null?'':k===q.a?'border-color:var(--jade);background:color-mix(in srgb,var(--jade) 14%,transparent)':k===Z.pick?'border-color:var(--seal);background:color-mix(in srgb,var(--seal) 12%,transparent)':'opacity:.6';
+     return `<button class="btn" data-qo="${k}" style="justify-content:flex-start;gap:10px;${st}" ${Z.pick!=null?'disabled':''}><small class="muted">${k+1}</small> ${t}</button>`; }).join('')}</div>
+   ${Z.pick!=null?`<div class="card" style="padding:12px;margin-top:10px"><b style="color:${Z.pick===q.a?'var(--jade)':'var(--seal)'}">${Z.pick===q.a?'Chính xác!':'Chưa đúng.'}</b> <span class="small">${esc(q.e)}</span>${q.say?` <button class="btn sm" data-say="${esc(q.say)}">🔊</button>`:''}<div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn pri" id="qnext">${Z.i+1<Z.qs.length?'Câu tiếp':'Xem kết quả'} <small style="opacity:.7">(Enter)</small></button></div></div>`:''}`;
+}
+function tPick(k){ const T=SUB.topic, Z=T.q; if(Z.pick!=null||Z.done) return; Z.pick=k; const q=Z.qs[Z.i];
+  if(k===q.a){ Z.ok++; if(q.rn){ TP.rad.ok=TP.rad.ok||{}; TP.rad.ok[q.rn]=(TP.rad.ok[q.rn]||0)+1; } } else { Z.wrong.push(q.e); if(q.rn&&TP.rad.ok&&TP.rad.ok[q.rn]) TP.rad.ok[q.rn]=Math.max(0,TP.rad.ok[q.rn]-1); }
+  if(q.say) playRef(q.say); tSave(); render(); }
+function tNext(){ const T=SUB.topic, Z=T.q; if(Z.pick==null) return; Z.i++; Z.pick=null;
+  if(Z.i>=Z.qs.length){ Z.done=true; const P=TP[T.k]; P.n=(P.n||0)+1; P.best=Math.max(P.best||0,Z.ok/Z.qs.length); tSave(); }
+  render(); window.scrollTo(0,0); }
+function topicKey(e){ const Z=SUB.topic.q; if(!Z||Z.done) return;
+  if(['1','2','3','4'].includes(e.key)&&Z.pick==null){ e.preventDefault(); tPick(+e.key-1); }
+  else if(e.key==='Enter'&&Z.pick!=null){ e.preventDefault(); tNext(); } }
 function forecastHTML(){
   const t=todayN(), cnt=Array(7).fill(0);
   Object.values(SR.c).forEach(c=>{ if(!c||c.q!=='review') return; const off=Math.max(0,c.dd-t); if(off<7) cnt[off]++; });
@@ -915,6 +1063,7 @@ function renderProgress(){
   $('#copy').onclick=()=>copyText(`Tiến bộ luyện nói tiếng Trung của tôi: ${ST.hist.length} lần nói, điểm trung bình gần đây ${avg??'—'}/100.\nÂm hay sai: ${wk.map(w=>`${w.hz} ${w.key} (sai ${w.bad}/${w.n})`).join(', ')||'chưa có'}.\nHãy giải thích vì sao người Việt hay sai những âm này và cho tôi bài luyện 10 phút.`);
 }
 function importExtra(d){ // gộp phần mở rộng: lấy bản có nhiều lượt ôn hơn
+  if(d._topic){ const X=d._topic; ['mw','rad'].forEach(k=>{ if(X[k]){ TP[k].best=Math.max(TP[k].best||0,X[k].best||0); TP[k].n=Math.max(TP[k].n||0,X[k].n||0); } }); if(X.rad&&X.rad.ok){ TP.rad.ok=TP.rad.ok||{}; for(const k in X.rad.ok) TP.rad.ok[k]=Math.max(TP.rad.ok[k]||0,X.rad.ok[k]); } tSave(); }
   if(d._srs&&d._srs.c){ for(const k in d._srs.c){ const a=d._srs.c[k], l=SR.c[k]; if(!l||(a.r||0)>(l.r||0)) SR.c[k]=a; } srsSave(); }
   if(d._path){ const P=d._path; for(const k in (P.passed||{})){ const a=P.passed[k], l=PT.passed[k]; if(!l||(a.best||0)>(l.best||0)) PT.passed[k]=a; }
     PT.gram=PT.gram||{}; for(const k in (P.gram||{})){ const a=P.gram[k], l=PT.gram[k]; if(!l||(a.best||0)>(l.best||0)) PT.gram[k]=a; } pSave(); }
@@ -958,7 +1107,7 @@ function renderSettings(){
     <div class="field">Đồng bộ từ Sổ Từ HSK: dán đoạn đã sao chép từ mục “Xuất tiến trình sang ứng dụng Luyện nói”<textarea id="swin" placeholder="Dán đoạn JSON vào đây" style="min-height:90px;font-size:.8rem"></textarea></div>
     <div class="row"><button class="btn" id="swgo">Nhập đoạn đã dán</button><label class="btn" style="cursor:pointer">Chọn file Sổ Từ HSK<input type="file" id="swf" accept=".json,.txt,application/json,text/plain" hidden></label></div>
     <p class="note" style="margin-top:0">Nút “Nhập tiến độ từ file” nhận cả file xuất của ứng dụng này lẫn file tiến trình Sổ Từ HSK (.json hoặc .txt), tự nhận ra loại file.</p>
-    <p class="note">Tiến độ lưu trong trình duyệt của máy này. Dùng Xuất/Nhập để chuyển sang máy khác. Phiên bản ứng dụng: v23.</p>
+    <p class="note">Tiến độ lưu trong trình duyệt của máy này. Dùng Xuất/Nhập để chuyển sang máy khác. Phiên bản ứng dụng: v24.</p>
    </div>`;
   $('#test').onclick=async()=>{ ST.az.key=$('#k').value.trim(); ST.az.region=$('#rg').value; ST.az.ok=false; save(); const tr=$('#tr');
     if(!ST.az.key){ tr.textContent='Chưa nhập key.'; render(); return; }
@@ -971,7 +1120,7 @@ function renderSettings(){
     SR.newPerDay=cl($('#lnew').value,0,200,20); SR.revPerDay=cl($('#lrev').value,0,1000,0); WR.set.newPerDay=cl($('#lwnew').value,0,100,8);
     SR.cur=null; SR.shown=false; srsSave(); wSave(); toast(`Đã lưu: ${SR.newPerDay} từ mới, ${SR.revPerDay||'không giới hạn'} lượt ôn, ${WR.set.newPerDay} chữ viết mới mỗi ngày.`); render(); };
   $('#sv').onclick=()=>{ ST.prof.name=$('#nm').value.trim()||'乔'; ST.rate=+$('#rt').value; save(); toast('Đã lưu.'); };
-  $('#exp').onclick=()=>{ const d={...ST,az:{region:ST.az.region},_v:2,_srs:{c:SR.c,newPerDay:SR.newPerDay,revPerDay:SR.revPerDay},_path:PT,_write:WR}; const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'})); a.download='luyen-noi-tien-do.json'; a.click(); };
+  $('#exp').onclick=()=>{ const d={...ST,az:{region:ST.az.region},_v:2,_srs:{c:SR.c,newPerDay:SR.newPerDay,revPerDay:SR.revPerDay},_path:PT,_write:WR,_topic:TP}; const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'})); a.download='luyen-noi-tien-do.json'; a.click(); };
   const swImport=d=>{
     if(!d||d.src!=='so-tu-hsk'||!d.c){ toast('Đây không phải tiến trình của Sổ Từ HSK.'); return false; }
     let nc=0, np=0;
@@ -986,7 +1135,7 @@ function renderSettings(){
   $('#imp').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return; const d=parseTxt(await f.text());
     if(!d){ toast('File không hợp lệ (không phải JSON).'); return; }
     if(d.src==='so-tu-hsk'){ swImport(d); return; }
-    if(!(d.hist||d.done||d._srs||d._path||d._write)){ toast('File này không chứa tiến độ của ứng dụng.'); return; }
+    if(!(d.hist||d.done||d._srs||d._path||d._write||d._topic)){ toast('File này không chứa tiến độ của ứng dụng.'); return; }
     try{ ST.hist=(d.hist||[]).concat(ST.hist).sort((a,b)=>a.t-b.t); ST.done=Object.assign({},d.done||{},ST.done); ST.weak=Object.assign({},d.weak||{},ST.weak); save(); importExtra(d);
       const n=d._srs&&d._srs.c?Object.keys(d._srs.c).length:0; toast(`Đã nhập tiến độ${n?` (${n} thẻ ôn từ)`:''}.`); render(); }catch(err){ toast('File không hợp lệ.'); } };
 }
@@ -996,6 +1145,7 @@ document.addEventListener('keydown',e=>{
   const tg=e.target; if(tg&&(/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName)||tg.isContentEditable)) return;
   if(view==='viet'){ wKey(e); return; }
   if(view==='luyen'&&SUB&&SUB.gram&&SUB.gram.mode==='quiz'){ gramKey(e); return; }
+  if(view==='luyen'&&SUB&&SUB.topic&&SUB.topic.mode==='quiz'){ topicKey(e); return; }
   if(view==='luyen'&&SUB&&SUB.ptest&&!SUB.ptest.done){
     if(['1','2','3','4'].includes(e.key)){ const b=V.querySelector(`[data-i="${+e.key-1}"]`); if(b){ e.preventDefault(); b.click(); } }
     return;
