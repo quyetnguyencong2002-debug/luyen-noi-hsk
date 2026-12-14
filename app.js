@@ -7,7 +7,7 @@ const ME='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-widt
 const KEY='luyennoi-v1';
 let ST={prof:{name:'乔',lv:1},az:{key:'',region:'southeastasia',ok:false},hist:[],weak:{},done:{},rate:1};
 try{ const s=JSON.parse(localStorage.getItem(KEY)||'null'); if(s) ST=Object.assign(ST,s); }catch(e){}
-function save(){ try{ localStorage.setItem(KEY,JSON.stringify(ST)); }catch(e){} }
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify(ST)); }catch(e){} markDirty(); }
 let tt; function toast(m,ms){ const el=$('#toast'); el.textContent=m; el.hidden=false; clearTimeout(tt); tt=setTimeout(()=>el.hidden=true,ms||2800); }
 const scCls=v=>v==null?'':v>=80?'hi':v>=60?'mid':'lo';
 const HZ=/[\u3400-\u9fff]/;
@@ -378,7 +378,7 @@ function renderDrill(){
 const PKEY='luyennoi-path-v1', PASS=.9;
 const shuf2=a=>{ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
 let PT={passed:{}}; try{ PT=Object.assign(PT,JSON.parse(localStorage.getItem(PKEY)||'null')||{}); }catch(e){}
-function pSave(){ try{ localStorage.setItem(PKEY,JSON.stringify(PT)); }catch(e){} }
+function pSave(){ try{ localStorage.setItem(PKEY,JSON.stringify(PT)); }catch(e){} markDirty(); }
 let PATH=[], PREAD={}, WBH=null, NOF={};
 function setupPath(j){
   PATH=j.L; PREAD=j.R; const cnt={};
@@ -513,7 +513,7 @@ function renderLessons(){
 /* ---------- Chuyên đề: Lượng từ & 214 bộ thủ ---------- */
 const TKEY='luyennoi-topic-v1'; let TP={mw:{best:0,n:0},rad:{best:0,n:0,ok:{}}};
 try{ const s=JSON.parse(localStorage.getItem(TKEY)||'null'); if(s) TP=Object.assign(TP,s); }catch(e){}
-const tSave=()=>{ try{ localStorage.setItem(TKEY,JSON.stringify(TP)); }catch(e){} };
+const tSave=()=>{ try{ localStorage.setItem(TKEY,JSON.stringify(TP)); }catch(e){} markDirty(); };
 let MWD=null, RADD=null, RFORM=null;
 async function loadTopic(k){
   if(k==='mw'&&!MWD) MWD=await (await fetch('data/measure.json')).json();
@@ -744,7 +744,7 @@ function wMigrate(o){
   return o;
 }
 let WR=wMigrate((()=>{ try{ return JSON.parse(localStorage.getItem(WKEY)||'null'); }catch(e){ return null; } })());
-function wSave(){ try{ if(WR.hist.length>3000) WR.hist=WR.hist.slice(-3000); localStorage.setItem(WKEY,JSON.stringify(WR)); }catch(e){} }
+function wSave(){ try{ if(WR.hist.length>3000) WR.hist=WR.hist.slice(-3000); localStorage.setItem(WKEY,JSON.stringify(WR)); }catch(e){} markDirty(); }
 function loadWD(){ if(WD) return Promise.resolve(WD); if(!WDP) WDP=fetch('data/write.json').then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(j=>(WD=j)).catch(e=>{ WDP=null; throw e; }); return WDP; }
 function wOrder(){ // thứ tự chữ theo lộ trình bài học
   if(WORDER) return WORDER; const seen=new Set(), out=[];
@@ -1065,13 +1065,84 @@ function renderProgress(){
 }
 function importExtra(d){ // gộp phần mở rộng: lấy bản có nhiều lượt ôn hơn
   if(d._topic){ const X=d._topic; ['mw','rad'].forEach(k=>{ if(X[k]){ TP[k].best=Math.max(TP[k].best||0,X[k].best||0); TP[k].n=Math.max(TP[k].n||0,X[k].n||0); } }); if(X.rad&&X.rad.ok){ TP.rad.ok=TP.rad.ok||{}; for(const k in X.rad.ok) TP.rad.ok[k]=Math.max(TP.rad.ok[k]||0,X.rad.ok[k]); } tSave(); }
-  if(d._srs&&d._srs.c){ for(const k in d._srs.c){ const a=d._srs.c[k], l=SR.c[k]; if(!l||(a.r||0)>(l.r||0)) SR.c[k]=a; } srsSave(); }
+  if(d._srs&&d._srs.c){ for(const k in d._srs.c){ const a=d._srs.c[k], l=SR.c[k]; if(!l||(a.r||0)>(l.r||0)||((a.r||0)===(l.r||0)&&(a.lr||0)>(l.lr||0))) SR.c[k]=a; } srsSave(); }
   if(d._path){ const P=d._path; for(const k in (P.passed||{})){ const a=P.passed[k], l=PT.passed[k]; if(!l||(a.best||0)>(l.best||0)) PT.passed[k]=a; }
     PT.gram=PT.gram||{}; for(const k in (P.gram||{})){ const a=P.gram[k], l=PT.gram[k]; if(!l||(a.best||0)>(l.best||0)) PT.gram[k]=a; } pSave(); }
   if(d._write){ const W=wMigrate(JSON.parse(JSON.stringify(d._write))); for(const c in W.writing){ const a=W.writing[c], l=WR.writing[c]; if(!l||(a.n||0)>(l.n||0)) WR.writing[c]=a; }
     const seen=new Set(WR.hist.map(x=>x.t+x.c)); W.hist.forEach(x=>{ if(!seen.has(x.t+x.c)) WR.hist.push(x); }); WR.hist.sort((a,b)=>a.t-b.t);
     for(const z in W.sent){ const a=W.sent[z], l=WR.sent[z]; if(!l||(a.n||0)>(l.n||0)) WR.sent[z]=a; }
     const ss=new Set(WR.shist.map(x=>x.t+x.s)); W.shist.forEach(x=>{ if(!ss.has(x.t+x.s)) WR.shist.push(x); }); WR.shist.sort((a,b)=>a.t-b.t); wSave(); }
+}
+/* ---------- Đồng bộ giữa các thiết bị qua GitHub Gist (bí mật) ---------- */
+const SYKEY='luyennoi-sync-v1', SYFILE='luyen-noi-hsk-sync.json';
+var SY={token:'',gist:'',last:0,err:''}; try{ Object.assign(SY,JSON.parse(localStorage.getItem(SYKEY)||'{}')); }catch(e){}
+const sySave=()=>{ try{ localStorage.setItem(SYKEY,JSON.stringify(SY)); }catch(e){} };
+var SYNCING=false, DIRTY=false, syT=null, syBusy=null;
+function markDirty(){ if(SYNCING||!SY||!SY.token) return; DIRTY=true; clearTimeout(syT); syT=setTimeout(()=>syncNow(true),15000); }
+function snap(){ return {_v:3,at:Date.now(),prof:ST.prof,hist:ST.hist.slice(-3000),done:ST.done,weak:ST.weak,
+  _srs:{c:SR.c,newPerDay:SR.newPerDay,revPerDay:SR.revPerDay,setAt:SR.setAt||0},_path:PT,_write:WR,_topic:TP}; }
+function mergeAll(d){
+  if(d.hist){ const seen=new Set(ST.hist.map(x=>x.t+'|'+x.zh)); d.hist.forEach(x=>{ if(!seen.has(x.t+'|'+x.zh)){ ST.hist.push(x); seen.add(x.t+'|'+x.zh); } }); ST.hist.sort((a,b)=>a.t-b.t); }
+  for(const k in (d.done||{})) ST.done[k]=Math.max(ST.done[k]||0,d.done[k]||0);
+  for(const k in (d.weak||{})){ const a=d.weak[k], l=ST.weak[k]; if(!l||(a.n||0)>(l.n||0)) ST.weak[k]=a; }
+  save();
+  if(d._srs&&(d._srs.setAt||0)>(SR.setAt||0)){ SR.newPerDay=d._srs.newPerDay??SR.newPerDay; SR.revPerDay=d._srs.revPerDay??SR.revPerDay; SR.setAt=d._srs.setAt; }
+  importExtra(d);
+}
+async function ghApi(path,opt={}){
+  const r=await fetch('https://api.github.com'+path,{cache:'no-store',...opt,headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+SY.token,...(opt.body?{'Content-Type':'application/json'}:{})}});
+  if(r.status===401) throw new Error('Token không hợp lệ hoặc đã hết hạn.');
+  if(r.status===403||r.status===404) throw new Error('Token chưa có quyền Gist (cần quyền "gist").');
+  if(!r.ok) throw new Error('GitHub trả lỗi '+r.status+'.');
+  return r.status===204?null:r.json();
+}
+async function syncNow(silent){
+  if(!SY.token) return false;
+  if(syBusy) return syBusy;
+  syBusy=(async()=>{
+    SYNCING=true; const before=JSON.stringify(snap()._srs.c).length+JSON.stringify(PT).length+JSON.stringify(WR.writing).length+JSON.stringify(TP).length+ST.hist.length;
+    try{
+      if(!SY.gist){ const L=await ghApi('/gists?per_page=100'); const g=(L||[]).find(x=>x.files&&x.files[SYFILE]); if(g){ SY.gist=g.id; sySave(); } }
+      let remote=null;
+      if(SY.gist){ const g=await ghApi('/gists/'+SY.gist); const f=g.files&&g.files[SYFILE];
+        if(f){ let txt=f.content; if(f.truncated&&f.raw_url) txt=await (await fetch(f.raw_url,{cache:'no-store'})).text(); try{ remote=JSON.parse(txt); }catch(e){} } }
+      if(remote) mergeAll(remote);
+      const body=JSON.stringify({files:{[SYFILE]:{content:JSON.stringify(snap())}}});
+      if(SY.gist) await ghApi('/gists/'+SY.gist,{method:'PATCH',body});
+      else { const g=await ghApi('/gists',{method:'POST',body:JSON.stringify({description:'Luyện Nói HSK: tiến độ học (đồng bộ tự động)',public:false,files:{[SYFILE]:{content:JSON.stringify(snap())}}})}); SY.gist=g.id; }
+      DIRTY=false; SY.last=Date.now(); SY.err=''; sySave();
+      const after=JSON.stringify(SR.c).length+JSON.stringify(PT).length+JSON.stringify(WR.writing).length+JSON.stringify(TP).length+ST.hist.length;
+      if(!silent) toast('Đã đồng bộ tiến độ.');
+      return after!==before;
+    }catch(e){ SY.err=e.message||String(e); sySave(); if(!silent) toast('Đồng bộ lỗi: '+SY.err,4500); return false; }
+    finally{ SYNCING=false; syBusy=null; const s=$('#systat'); if(s) s.innerHTML=syStatHTML(); }
+  })();
+  return syBusy;
+}
+const safeToRerender=()=>!CUR&&(SUB==null||view==='tien-bo'||view==='cai-dat');
+document.addEventListener('visibilitychange',()=>{ if(!SY.token) return;
+  if(document.visibilityState==='hidden'){ if(DIRTY) syncNow(true); }
+  else if(Date.now()-(SY.last||0)>60000) syncNow(true).then(ch=>{ if(ch&&safeToRerender()) render(); }); });
+function syStatHTML(){ if(!SY.token) return 'Chưa kết nối.';
+  const t=SY.last?new Date(SY.last).toLocaleString('vi-VN',{hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'}):'chưa lần nào';
+  return `Đã kết nối · đồng bộ lần cuối: <b>${t}</b>${SY.err?`<br><span style="color:var(--seal)">Lỗi gần nhất: ${esc(SY.err)}</span>`:''}`; }
+function syncSettingsHTML(){
+  return `<h3>Đồng bộ giữa các thiết bị</h3>
+   <div class="card list">
+    <p class="note" style="margin:0">Tiến độ (ôn từ, bài đã qua, ngữ pháp, luyện viết, chuyên đề, lịch sử luyện nói) được gộp hai chiều qua một Gist bí mật trong tài khoản GitHub của bạn. App tự đồng bộ khi mở, 15 giây sau mỗi lần học và khi chuyển sang ứng dụng khác. Key Azure <b>không</b> được gửi lên.</p>
+    <p class="small" id="systat" style="margin:0">${syStatHTML()}</p>
+    ${SY.token?`<div class="row"><button class="btn pri" id="sygo">Đồng bộ ngay</button><button class="btn" id="syoff">Ngắt kết nối trên máy này</button></div>`:
+    `<ol class="small" style="margin:0;padding-left:18px;line-height:1.6"><li>Mở <a href="https://github.com/settings/tokens/new?scopes=gist&description=Luyen%20Noi%20HSK%20sync" target="_blank" rel="noopener">trang tạo token GitHub</a> (đã chọn sẵn quyền <b>gist</b>). Expiration: chọn <b>No expiration</b> hoặc 1 năm, bấm <b>Generate token</b>.</li><li>Chép token (bắt đầu bằng <code>ghp_</code>) và dán vào ô dưới, bấm <b>Kết nối</b>.</li><li>Trên thiết bị còn lại, dán <b>cùng token đó</b>. App tự tìm đúng Gist và gộp tiến độ.</li></ol>
+     <div class="field">GitHub token<input id="sytok" type="password" autocomplete="off" placeholder="ghp_…"></div>
+     <div class="row"><button class="btn pri" id="syon">Kết nối</button></div>`}
+   </div>`;
+}
+function bindSyncSettings(){
+  const on=$('#syon'); if(on) on.onclick=async()=>{ const t=$('#sytok').value.trim(); if(!/^(ghp_|github_pat_|gho_)/.test(t)){ toast('Token GitHub phải bắt đầu bằng ghp_ hoặc github_pat_.'); return; }
+    SY={token:t,gist:'',last:0,err:''}; sySave(); on.disabled=true; on.textContent='Đang kết nối…';
+    await syncNow(false); if(SY.err){ SY.token=''; sySave(); } render(); };
+  const go=$('#sygo'); if(go) go.onclick=async()=>{ go.disabled=true; await syncNow(false); render(); };
+  const off=$('#syoff'); if(off) off.onclick=()=>{ SY={token:'',gist:'',last:0,err:''}; sySave(); toast('Đã ngắt kết nối trên máy này. Tiến độ trên máy vẫn giữ nguyên.'); render(); };
 }
 function copyText(t){ (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Đã chép. Mở Claude và dán vào khung chat.'),()=>{ const a=document.createElement('textarea'); a.value=t; document.body.appendChild(a); a.select(); try{ document.execCommand('copy'); toast('Đã chép.'); }catch(e){ toast('Không chép được.'); } a.remove(); }); }
 /* Cài đặt */
@@ -1092,6 +1163,7 @@ function renderSettings(){
      <li>Dán key ở trên, chọn đúng Region, bấm <b>Lưu &amp; kiểm tra</b>.</li></ol>
      <p class="note">Gói F0 tự dừng khi hết 5 giờ/tháng (không tính tiền). Mỗi câu khoảng 2–5 giây → vài nghìn lần chấm/tháng.</p></details>
    </div>
+${syncSettingsHTML()}
    <h3>Giới hạn mỗi ngày</h3>
    <div class="card list">
     <div class="field">Từ mới tối đa mỗi ngày (Ôn từ)<input id="lnew" type="number" inputmode="numeric" min="0" max="200" value="${SR.newPerDay}"></div>
@@ -1108,7 +1180,7 @@ function renderSettings(){
     <div class="field">Đồng bộ từ Sổ Từ HSK: dán đoạn đã sao chép từ mục “Xuất tiến trình sang ứng dụng Luyện nói”<textarea id="swin" placeholder="Dán đoạn JSON vào đây" style="min-height:90px;font-size:.8rem"></textarea></div>
     <div class="row"><button class="btn" id="swgo">Nhập đoạn đã dán</button><label class="btn" style="cursor:pointer">Chọn file Sổ Từ HSK<input type="file" id="swf" accept=".json,.txt,application/json,text/plain" hidden></label></div>
     <p class="note" style="margin-top:0">Nút “Nhập tiến độ từ file” nhận cả file xuất của ứng dụng này lẫn file tiến trình Sổ Từ HSK (.json hoặc .txt), tự nhận ra loại file.</p>
-    <p class="note">Tiến độ lưu trong trình duyệt của máy này. Dùng Xuất/Nhập để chuyển sang máy khác. Phiên bản ứng dụng: v25.</p>
+    <p class="note">Tiến độ lưu trong trình duyệt của máy này. Dùng Xuất/Nhập để chuyển sang máy khác. Phiên bản ứng dụng: v26.</p>
    </div>`;
   $('#test').onclick=async()=>{ ST.az.key=$('#k').value.trim(); ST.az.region=$('#rg').value; ST.az.ok=false; save(); const tr=$('#tr');
     if(!ST.az.key){ tr.textContent='Chưa nhập key.'; render(); return; }
@@ -1117,9 +1189,10 @@ function renderSettings(){
     try{ const T='您好！我叫乔。'; const b=await refBuffer(T); if(!b) throw new Error('chưa tải được giọng mẫu, kiểm tra mạng rồi thử lại'); const x=await to16k(b); const j=await azAssess(x,T); if(j&&j.nomatch) throw new Error('Azure không nhận ra giọng mẫu'); const r=azPerChar(j,T);
       if(!r) throw new Error('Không có kết quả'); ST.az.ok=true; save(); tr.textContent=`✓ Kết nối được. Giọng mẫu “您好！我叫乔。” đạt ${Math.round(r.pron)} điểm.`; $('#azb').textContent='Chấm Azure'; $('#azb').classList.add('on'); }
     catch(e){ tr.textContent='✗ Chưa được: '+(/401|403|Unauthorized|invalid subscription/i.test(e.message)?'key hoặc region chưa đúng.':e.message); } };
+  bindSyncSettings();
   $('#lsv').onclick=()=>{ const cl=(v,a,b,d)=>{ v=parseInt(v,10); return isNaN(v)?d:Math.min(b,Math.max(a,v)); };
     SR.newPerDay=cl($('#lnew').value,0,200,20); SR.revPerDay=cl($('#lrev').value,0,1000,0); WR.set.newPerDay=cl($('#lwnew').value,0,100,8);
-    SR.cur=null; SR.shown=false; srsSave(); wSave(); toast(`Đã lưu: ${SR.newPerDay} từ mới, ${SR.revPerDay||'không giới hạn'} lượt ôn, ${WR.set.newPerDay} chữ viết mới mỗi ngày.`); render(); };
+    SR.setAt=Date.now(); SR.cur=null; SR.shown=false; srsSave(); wSave(); toast(`Đã lưu: ${SR.newPerDay} từ mới, ${SR.revPerDay||'không giới hạn'} lượt ôn, ${WR.set.newPerDay} chữ viết mới mỗi ngày.`); render(); };
   $('#sv').onclick=()=>{ ST.prof.name=$('#nm').value.trim()||'乔'; ST.rate=+$('#rt').value; save(); toast('Đã lưu.'); };
   $('#exp').onclick=()=>{ const d={...ST,az:{region:ST.az.region},_v:2,_srs:{c:SR.c,newPerDay:SR.newPerDay,revPerDay:SR.revPerDay},_path:PT,_write:WR,_topic:TP}; const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'})); a.download='luyen-noi-tien-do.json'; a.click(); };
   const swImport=d=>{
@@ -1137,7 +1210,7 @@ function renderSettings(){
     if(!d){ toast('File không hợp lệ (không phải JSON).'); return; }
     if(d.src==='so-tu-hsk'){ swImport(d); return; }
     if(!(d.hist||d.done||d._srs||d._path||d._write||d._topic)){ toast('File này không chứa tiến độ của ứng dụng.'); return; }
-    try{ ST.hist=(d.hist||[]).concat(ST.hist).sort((a,b)=>a.t-b.t); ST.done=Object.assign({},d.done||{},ST.done); ST.weak=Object.assign({},d.weak||{},ST.weak); save(); importExtra(d);
+    try{ mergeAll(d);
       const n=d._srs&&d._srs.c?Object.keys(d._srs.c).length:0; toast(`Đã nhập tiến độ${n?` (${n} thẻ ôn từ)`:''}.`); render(); }catch(err){ toast('File không hợp lệ.'); } };
 }
 window.addEventListener('hashchange',()=>{ const h=location.hash.slice(1); if(h&&h!==view&&['hoi-thoai','luyen','on-tu','tu-dien','viet','tien-bo','cai-dat'].includes(h)) go(h); });
@@ -1426,7 +1499,7 @@ function bindTokens(){
 const SRSKEY='luyennoi-srs-v1';
 let SR={c:{}, day:null, newPerDay:20, revPerDay:0, cur:null, shown:false};
 try{ const s=JSON.parse(localStorage.getItem(SRSKEY)||'null'); if(s) SR=Object.assign(SR,s); }catch(e){}
-function srsSave(){ try{ localStorage.setItem(SRSKEY,JSON.stringify({c:SR.c,day:SR.day,newPerDay:SR.newPerDay,revPerDay:SR.revPerDay})); }catch(e){} }
+function srsSave(){ try{ localStorage.setItem(SRSKEY,JSON.stringify({c:SR.c,day:SR.day,newPerDay:SR.newPerDay,revPerDay:SR.revPerDay,setAt:SR.setAt||0})); }catch(e){} markDirty(); }
 const MINS=6e4, DAYS=864e5, STEPS=[1,10], RELEARN=10, GRAD=1, EASY_GRAD=4, START_EF=2.5, MIN_EF=1.3, MATURE=21;
 const todayN=()=>Math.floor((Date.now()-new Date().getTimezoneOffset()*MINS)/DAYS);
 function dayS(){ const t=todayN(); if(!SR.day||SR.day.d!==t) SR.day={d:t,n:0,r:0,rv:0}; if(SR.day.rv==null) SR.day.rv=0; return SR.day; }
@@ -1446,7 +1519,7 @@ function srsSchedule(c0,g,now){
     else if(g===2){ c.iv=Math.max(c.iv+1,Math.round(c.iv*c.ef)); c.dd=t+c.iv; }
     else { c.ef+=.15; c.iv=Math.max(c.iv+2,Math.round(c.iv*c.ef*1.3)); c.dd=t+c.iv; }
   }
-  c.r++; return c;
+  c.r++; c.lr=now; return c;
 }
 function fmtDaysN(d){ return d<30?d+' ngày':d<365?(d/30).toFixed(1).replace('.',',')+' tháng':(d/365).toFixed(1).replace('.',',')+' năm'; }
 function srsNext(c,g,now){ const n=srsSchedule(c,g,now); if(n.q==='learn'||n.q==='relearn'){ const m=Math.round((n.due-now)/MINS); return m<1?'< 1 phút':m<60?m+' phút':Math.round(m/60)+' giờ'; } return fmtDaysN(n.iv); }
@@ -1527,7 +1600,7 @@ function renderSRS(){
   V.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>srsGrade(+b.dataset.g));
 }
 
-render(); loadData().then(render).catch(e=>{ console.error('LN',e&&e.stack); V.innerHTML='<p>Không tải được dữ liệu. Kiểm tra mạng rồi tải lại trang.</p>'; });
+render(); loadData().then(()=>{ render(); if(SY.token) syncNow(true).then(ch=>{ if(ch&&safeToRerender()) render(); }); }).catch(e=>{ console.error('LN',e&&e.stack); V.innerHTML='<p>Không tải được dữ liệu. Kiểm tra mạng rồi tải lại trang.</p>'; });
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 window.__LN={ST,azPerChar,toneCompare,assess:x=>assess(x),get CUR(){return CUR;}};
 }
