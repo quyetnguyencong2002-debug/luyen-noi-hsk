@@ -1,8 +1,10 @@
-// Bộ nhớ đệm: giao diện lấy mạng trước (để cập nhật nhanh), dữ liệu & giọng mẫu lấy bộ nhớ trước (dùng được khi mất mạng)
-const C='luyennoi-v26';
-self.addEventListener('install',e=>{ e.waitUntil(caches.open(C).then(c=>c.addAll(['./','index.html','app.js?v=26','pitch.js','lib/speech-sdk.min.js','data/hsk.json','data/dlg.json','manifest.json','icon.svg']))); self.skipWaiting(); });
-self.addEventListener('activate',e=>{ e.waitUntil(self.clients.claim()); });
-self.addEventListener('fetch',e=>{ const u=new URL(e.request.url); if(e.request.method!=='GET'||u.origin!==location.origin) return;
-  const heavy=/\/(audio|data|lib)\//.test(u.pathname);
-  e.respondWith(heavy? caches.match(e.request).then(r=>r||fetch(e.request).then(res=>{ if(res.ok){ const cl=res.clone(); caches.open(C).then(c=>c.put(e.request,cl)); } return res; }))
-    : fetch(e.request).then(res=>{ if(res.ok){ const cl=res.clone(); caches.open(C).then(c=>c.put(e.request,cl)); } return res; }).catch(()=>caches.match(e.request))); });
+// Bộ nhớ đệm: giao diện lấy mạng trước; dữ liệu (data/, lib/) dùng bản đã lưu và cập nhật ngầm; giọng mẫu (audio/) lưu lâu dài.
+const C='luyennoi-v27', D='luyennoi-data', A='luyennoi-audio';
+self.addEventListener('install',e=>{ e.waitUntil(caches.open(C).then(c=>c.addAll(['./','index.html','app.js?v=27','pitch.js','manifest.json','icon.svg']))); self.skipWaiting(); });
+self.addEventListener('activate',e=>{ e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>/^luyennoi-v\d+$/.test(k)&&k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim())); });
+const put=(name,req,res)=>{ if(res&&res.ok){ const cl=res.clone(); caches.open(name).then(c=>c.put(req,cl)); } return res; };
+self.addEventListener('fetch',e=>{ const u=new URL(e.request.url); if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname.includes('/__tts/')) return;
+  if(/\/audio\//.test(u.pathname)){ e.respondWith(caches.open(A).then(c=>c.match(e.request)).then(r=>r||fetch(e.request).then(res=>put(A,e.request,res)))); return; }
+  if(/\/(data|lib)\//.test(u.pathname)){ // dùng bản đã lưu ngay, đồng thời tải bản mới cho lần sau
+    e.respondWith(caches.open(D).then(c=>c.match(e.request)).then(r=>{ const net=fetch(e.request).then(res=>put(D,e.request,res)).catch(()=>r); if(r){ e.waitUntil(net.catch(()=>{})); return r; } return net; })); return; }
+  e.respondWith(fetch(e.request).then(res=>put(C,e.request,res)).catch(()=>caches.match(e.request))); });
