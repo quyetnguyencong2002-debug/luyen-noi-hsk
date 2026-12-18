@@ -14,7 +14,7 @@ const HZ=/[\u3400-\u9fff]/;
 const chars=s=>[...(s||'')].filter(c=>HZ.test(c));
 
 /* ---------- Dữ liệu ---------- */
-const DV='27'; // tăng khi dữ liệu trong data/ thay đổi
+const DV='28'; // tăng khi dữ liệu trong data/ thay đổi
 let HSK=null, DLG=null, AUKEY={}, HZD={}, STK=null, STKP=null, GRAM={}, EV=[];
 const lvLabel=lv=>lv==='CN'?'Chuyên ngành':'HSK '+lv;
 function loadStrokes(){ if(STK) return Promise.resolve(STK); if(!STKP) STKP=fetch('data/strokes.json?v='+DV).then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(j=>(STK=j)).catch(e=>{ STKP=null; throw e; }); return STKP; }
@@ -522,7 +522,7 @@ function renderLessons(){
    <div class="row" style="margin:10px 0">${lvs.map(x=>`<button class="chip" data-lv="${x}" aria-pressed="${x===lv}">HSK ${x} · ${PATH.filter(y=>y.lv===x&&PT.passed[y.n]).length}/${PATH.filter(y=>y.lv===x).length}</button>`).join('')}</div>
    <div class="list">${L.map(les=>{ const un=pUnlocked(les.n), p=PT.passed[les.n], seen=les.w.filter(h=>SR.c[h]).length;
      return `<div class="card" style="padding:12px;${un?'':'opacity:.6'}"><div class="row" style="justify-content:space-between"><b>${les.k}. ${esc(les.t)}</b><span class="small" style="color:${p?'var(--jade)':'var(--muted)'}">${p?'✓ Đã qua':un?`${seen}/${les.w.length} từ`:'🔒 Khóa'}</span></div>
-     ${un?`<div class="row" style="margin-top:8px"><button class="btn sm" data-learn="${les.n}">Học từ</button>${GRAM[les.n]?`<button class="btn sm" data-gram="${les.n}">Học ngữ pháp${PT.gram&&PT.gram[les.n]&&PT.gram[les.n].best>=.8?' ✓':''}</button>`:'<button class="btn sm" disabled title="Đang soạn ngữ pháp cho cấp này">Ngữ pháp (đang soạn)</button>'}<button class="btn sm pri" data-test="${les.n}">${p?'Làm lại':'Kiểm tra'}</button></div>`:'<p class="small muted" style="margin:6px 0 0">Qua bài trước để mở</p>'}</div>`; }).join('')}
+     ${un?`<div class="row" style="margin-top:8px"><button class="btn sm" data-learn="${les.n}">Học từ</button>${GRAM[les.n]?`<button class="btn sm" data-gram="${les.n}">Học ngữ pháp${PT.gram&&PT.gram[les.n]&&PT.gram[les.n].best>=.8?' ✓':''}</button>`:''}<button class="btn sm pri" data-test="${les.n}">${p?'Làm lại':'Kiểm tra'}</button></div>`:'<p class="small muted" style="margin:6px 0 0">Qua bài trước để mở</p>'}</div>`; }).join('')}
    <div class="card" style="padding:12px;${fu?'':'opacity:.6'}"><div class="row" style="justify-content:space-between"><b>Thi thử HSK ${lv}</b><span class="small" style="color:${fin?'var(--jade)':'var(--muted)'}">${fin?'✓ Đã qua':fu?'Mở':'🔒 Khóa'}</span></div>
      ${fu?`<div class="row" style="margin-top:8px"><button class="btn sm pri" data-test="f${lv}">${fin?'Thi lại':'Thi thử'}</button></div>`:'<p class="small muted" style="margin:6px 0 0">Qua hết bài của cấp để mở</p>'}</div></div>`;
   V.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>{ ST.prof.lvView=+b.dataset.lv; save(); render(); });
@@ -1222,7 +1222,7 @@ ${syncSettingsHTML()}
     <div class="field">Đồng bộ từ Sổ Từ HSK: dán đoạn đã sao chép từ mục “Xuất tiến trình sang ứng dụng Luyện nói”<textarea id="swin" placeholder="Dán đoạn JSON vào đây" style="min-height:90px;font-size:.8rem"></textarea></div>
     <div class="row"><button class="btn" id="swgo">Nhập đoạn đã dán</button><label class="btn" style="cursor:pointer">Chọn file Sổ Từ HSK<input type="file" id="swf" accept=".json,.txt,application/json,text/plain" hidden></label></div>
     <p class="note" style="margin-top:0">Nút “Nhập tiến độ từ file” nhận cả file xuất của ứng dụng này lẫn file tiến trình Sổ Từ HSK (.json hoặc .txt), tự nhận ra loại file.</p>
-    <p class="note">Tiến độ lưu trong trình duyệt của máy này. Dùng Xuất/Nhập để chuyển sang máy khác. Phiên bản ứng dụng: v27 (thêm 608 từ bổ sung HSK 1–4).</p>
+    <p class="note">Tiến độ lưu trong trình duyệt của máy này. Dùng Xuất/Nhập để chuyển sang máy khác. Phiên bản ứng dụng: v28.</p>
    </div>`;
   $('#test').onclick=async()=>{ ST.az.key=$('#k').value.trim(); ST.az.region=$('#rg').value; ST.az.ok=false; save(); const tr=$('#tr');
     if(!ST.az.key){ tr.textContent='Chưa nhập key.'; render(); return; }
