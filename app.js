@@ -1091,23 +1091,79 @@ document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closes
 
 /* Tiến bộ */
 function weakList(n){ return Object.entries(ST.weak).filter(([k,w])=>w.n>=2&&w.bad>0).map(([k,w])=>({key:k,rate:w.bad/w.n,...w})).sort((a,b)=>b.rate-a.rate||b.bad-a.bad).slice(0,n); }
+/* ---------- Dashboard từ vựng: theo cấp, theo ngày, ước tính thi HSK ---------- */
+const HSK30=[0,500,1272,2245,3245,4316,5456]; // số từ tích lũy theo chuẩn HSK 3.0 (2021)
+const dayKey=t=>{ const d=new Date(t); return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate(); };
+function wordStage(c){ if(!c) return 'none'; if(c.q==='review') return c.iv>=MATURE?'mature':'young'; if(c.q==='new') return 'none'; return 'learn'; }
+function firstDates(){ // ngày bắt đầu học từng từ: c.fd (từ v29); bản cũ thì lấy lần nói đầu tiên hoặc ngày qua bài
+  const fh={}; for(const x of ST.hist){ if(x.zh&&!(x.zh in fh)) fh[x.zh]=x.t; }
+  const out={};
+  for(const [k,c] of Object.entries(SR.c)){ if(k.startsWith('r:')||!c||c.q==='new') continue;
+    let t=c.fd||fh[k]; if(!t){ const p=PT.passed[NOF[k]]; if(p&&p.date>1e12) t=p.date; }
+    out[k]=t||0; }
+  return out; }
+let DASHT=null;
+function dashboardHTML(){
+  const W=allWords(), byLv={};
+  for(const w of W){ const L=w.lv; const b=byLv[L]=byLv[L]||{tot:0,mature:0,young:0,learn:0,none:0}; b.tot++; b[wordStage(SR.c[w.id])]++; }
+  const lvs=Object.keys(byLv).filter(l=>l!=='CN').map(Number).sort((a,b)=>a-b);
+  const known=b=>b.mature+b.young;
+  // theo ngày (30 ngày)
+  const fd=firstDates(), DAY=864e5, now=Date.now(), days=[...Array(30)].map((_,i)=>{ const d=new Date(now-(29-i)*DAY); d.setHours(0,0,0,0); return {d,k:dayKey(+d),n:0,r:0}; });
+  const idx={}; days.forEach((x,i)=>idx[x.k]=i); let unknownDate=0;
+  for(const t of Object.values(fd)){ if(!t){ unknownDate++; continue; } const i=idx[dayKey(t)]; if(i!=null) days[i].n++; }
+  for(const [k,v] of Object.entries(SR.log||{})){ const i=idx[k]; if(i!=null) days[i].r=v.r||0; }
+  const sum=a=>a.reduce((x,y)=>x+y,0), n7=sum(days.slice(-7).map(d=>d.n)), n30=sum(days.map(d=>d.n));
+  const rate=n7>0?n7/7:n30>0?n30/30:0, mxN=Math.max(1,...days.map(d=>d.n));
+  // mục tiêu
+  const tgt=DASHT&&lvs.includes(DASHT)?DASHT:Math.max(lvs[0]||1,...lvs.filter(l=>known(byLv[l])>0));
+  const cum=lv=>lvs.filter(l=>l<=lv).reduce((a,l)=>({tot:a.tot+byLv[l].tot,k:a.k+known(byLv[l]),m:a.m+byLv[l].mature}),{tot:0,k:0,m:0});
+  const C=cum(tgt), remain=C.tot-C.k, remainM=C.tot-C.m, perDay=rate||SR.newPerDay||10;
+  const eta=d=>{ if(d<=0) return 'đã đủ'; const n=Math.ceil(d/perDay); const t=new Date(now+n*DAY); return `~${n} ngày (khoảng ${t.getDate()}/${t.getMonth()+1}/${t.getFullYear()})`; };
+  const totalKnown=sum(lvs.map(l=>known(byLv[l]))), cn=byLv.CN;
+  const seg=(b,k,col)=>b[k]?`<i style="width:${b[k]/b.tot*100}%;background:${col}" title="${b[k]}"></i>`:'';
+  const COL={mature:'var(--jade)',young:'#7fb89a',learn:'#e0b252',none:'var(--line)'};
+  return `<h2>Tiến bộ</h2>
+   <div class="kpi" style="margin:10px 0"><div><b>${totalKnown}</b><span>từ HSK đã học</span></div><div><b>${n7}</b><span>từ mới 7 ngày qua</span></div><div><b>${rate?rate.toFixed(1):'—'}</b><span>từ/ngày (TB ${n7?'7':'30'} ngày)</span></div></div>
+   <h3>Từ vựng theo cấp</h3>
+   <div class="card" style="padding:12px">
+    <div class="row small" style="gap:12px;flex-wrap:wrap;margin-bottom:8px"><span><b style="color:${COL.mature}">■</b> Đã thuộc vững (ôn cách ≥ ${MATURE} ngày)</span><span><b style="color:${COL.young}">■</b> Đang nhớ</span><span><b style="color:${COL.learn}">■</b> Đang học</span><span><b style="color:var(--line);-webkit-text-stroke:.5px var(--muted)">■</b> Chưa học</span></div>
+    ${lvs.map(l=>{ const b=byLv[l], pct=Math.round(known(b)/b.tot*100); return `<div style="margin:8px 0"><div class="row small" style="justify-content:space-between"><b>HSK ${l}</b><span><b>${known(b)}</b>/${b.tot} từ · ${pct}%${b.learn?` · ${b.learn} đang học`:''}</span></div>
+      <div style="height:12px;border-radius:99px;overflow:hidden;display:flex;background:var(--line);margin-top:4px">${seg(b,'mature',COL.mature)}${seg(b,'young',COL.young)}${seg(b,'learn',COL.learn)}</div></div>`; }).join('')}
+    ${cn?`<div class="row small muted" style="justify-content:space-between;border-top:1px dashed var(--line);margin-top:8px;padding-top:8px"><span>Chuyên ngành sạc &amp; đổi pin</span><span>${known(cn)}/${cn.tot} từ</span></div>`:''}
+   </div>
+   <h3>Từ mới mỗi ngày (30 ngày)</h3>
+   <div class="card"><div class="days" style="gap:2px">${days.map(d=>`<div style="height:${d.n/mxN*100}%" title="${d.d.getDate()}/${d.d.getMonth()+1}: ${d.n} từ mới${d.r?`, ${d.r} lượt ôn`:''}"><span>${d.d.getDate()%5===0?d.d.getDate()+'/'+(d.d.getMonth()+1):''}</span></div>`).join('')}</div><div style="height:18px"></div>
+    <p class="small muted" style="margin:6px 0 0">30 ngày: <b>${n30}</b> từ mới · hôm nay: <b>${days[29].n}</b>${days[29].r?` · ${days[29].r} lượt ôn`:''}. Chạm vào cột để xem số liệu.${unknownDate?` ${unknownDate} từ học trước khi app ghi ngày học nên không hiện trên biểu đồ.`:''}</p></div>
+   <h3>Ước tính để thi HSK</h3>
+   <div class="card" style="padding:12px">
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">${lvs.map(l=>`<button class="chip" data-dt="${l}" aria-pressed="${l===tgt}">HSK ${l}</button>`).join('')}</div>
+    <div class="kpi"><div><b>${C.k}</b><span>/${C.tot} từ HSK 1–${tgt} đã học</span></div><div><b>${remain}</b><span>từ cần học thêm</span></div><div><b>${remainM}</b><span>từ chưa thuộc vững</span></div></div>
+    <div style="height:10px;border-radius:99px;overflow:hidden;background:var(--line);margin:10px 0 6px"><i style="display:block;height:100%;width:${C.tot?C.k/C.tot*100:0}%;background:var(--jade)"></i></div>
+    <p class="small" style="margin:6px 0">Với tốc độ <b>${perDay.toFixed(1)} từ/ngày</b>${rate?'':' (chưa đủ dữ liệu, tạm lấy giới hạn từ mới mỗi ngày trong Cài đặt)'}:<br>• Học hết từ HSK 1–${tgt}: <b>${eta(remain)}</b><br>• Để tất cả thuộc vững, cộng thêm khoảng 3–4 tuần ôn cho các từ học sau cùng.</p>
+    <p class="small muted" style="margin:6px 0 0">Theo chuẩn HSK 3.0 (2021), thi HSK ${tgt} cần khoảng <b>${HSK30[tgt]||'—'}</b> từ tích lũy; app hiện có ${C.tot} từ xếp vào HSK 1–${tgt}. App chia cấp theo đề cương HSK mới nhất nên một số từ của chuẩn 2021 nằm ở cấp trên; con số chỉ để tham khảo. Ngoài từ vựng còn cần ngữ pháp, nghe và đọc: hãy làm Thi thử cuối cấp để kiểm tra.</p>
+   </div>
+   <h3>Luyện nói</h3>`;
+}
+try{ DASHT=+localStorage.getItem('luyennoi-dasht')||null; }catch(e){}
 function renderProgress(){
   const now=Date.now(), DAY=864e5, days=[...Array(14)].map((_,k)=>{ const d0=new Date(now-(13-k)*DAY); d0.setHours(0,0,0,0); const d1=+d0+DAY; const h=ST.hist.filter(x=>x.t>=+d0&&x.t<d1); return {d:d0,n:h.length,avg:h.length?Math.round(h.reduce((a,b)=>a+b.s,0)/h.length):null}; });
   const mx=Math.max(1,...days.map(d=>d.n)), recent=ST.hist.slice(-50), avg=recent.length?Math.round(recent.reduce((a,b)=>a+b.s,0)/recent.length):null;
   const wk=weakList(12);
-  V.innerHTML=`<h2>Tiến bộ</h2>
+  V.innerHTML=`${dashboardHTML()}
    <div class="kpi" style="margin:10px 0"><div><b>${ST.hist.length}</b><span>lần nói</span></div><div><b class="${scCls(avg)}">${avg==null?'—':avg}</b><span>điểm TB 50 lần gần nhất</span></div><div><b>${Object.keys(ST.done).length}</b><span>câu/từ đã luyện</span></div></div>
    <h3>14 ngày qua (số lần nói)</h3><div class="card"><div class="days">${days.map(d=>`<div style="height:${d.n/mx*100}%" title="${d.n} lần${d.avg!=null?', TB '+d.avg:''}"><span>${d.d.getDate()}</span></div>`).join('')}</div><div style="height:18px"></div></div>
    <h3>Âm hay sai nhất</h3>${wk.length?`<div class="weak">${wk.map(w=>`<span><b class="han">${esc(w.hz)}</b> ${esc(w.key)} · sai ${w.bad}/${w.n}</span>`).join('')}</div><div class="acts" style="justify-content:flex-start"><button class="btn pri" id="pw-weak">🎯 Luyện các âm này</button></div>`:'<p class="muted small">Chưa đủ dữ liệu.</p>'}
    ${writeProgressHTML()}
    <div class="acts" style="justify-content:flex-start;margin-top:14px"><button class="btn" id="copy">Chép tóm tắt gửi Claude</button></div>`;
+  V.querySelectorAll('[data-dt]').forEach(b=>b.onclick=()=>{ DASHT=+b.dataset.dt; try{ localStorage.setItem('luyennoi-dasht',DASHT); }catch(e){} renderProgress(); });
   $('#pw-go').onclick=()=>go('viet');
   const pwk=$('#pw-weak'); if(pwk) pwk.onclick=()=>{ SR.mode='weak'; WK=null; go('on-tu'); };
   $('#copy').onclick=()=>copyText(`Tiến bộ luyện nói tiếng Trung của tôi: ${ST.hist.length} lần nói, điểm trung bình gần đây ${avg??'—'}/100.\nÂm hay sai: ${wk.map(w=>`${w.hz} ${w.key} (sai ${w.bad}/${w.n})`).join(', ')||'chưa có'}.\nHãy giải thích vì sao người Việt hay sai những âm này và cho tôi bài luyện 10 phút.`);
 }
 function importExtra(d){ // gộp phần mở rộng: lấy bản có nhiều lượt ôn hơn
   if(d._topic){ const X=d._topic; Object.keys(X).forEach(k=>{ if(X[k]&&typeof X[k]==='object'){ TP[k]=TP[k]||{best:0,n:0}; TP[k].best=Math.max(TP[k].best||0,X[k].best||0); TP[k].n=Math.max(TP[k].n||0,X[k].n||0); } }); if(X.rad&&X.rad.ok){ TP.rad.ok=TP.rad.ok||{}; for(const k in X.rad.ok) TP.rad.ok[k]=Math.max(TP.rad.ok[k]||0,X.rad.ok[k]); } tSave(); }
-  if(d._srs&&d._srs.c){ for(const k in d._srs.c){ const a=d._srs.c[k], l=SR.c[k]; if(!l||(a.r||0)>(l.r||0)||((a.r||0)===(l.r||0)&&(a.lr||0)>(l.lr||0))) SR.c[k]=a; } srsSave(); }
+  if(d._srs&&d._srs.c){ for(const k in d._srs.c){ const a=d._srs.c[k], l=SR.c[k]; if(!l||(a.r||0)>(l.r||0)||((a.r||0)===(l.r||0)&&(a.lr||0)>(l.lr||0))){ const fd=Math.min(a.fd||Infinity,(l&&l.fd)||Infinity); SR.c[k]=isFinite(fd)?{...a,fd}:a; } } SR.log=SR.log||{}; for(const k in (d._srs.log||{})){ const a=d._srs.log[k], l=SR.log[k]; SR.log[k]={n:Math.max(a.n||0,(l&&l.n)||0),r:Math.max(a.r||0,(l&&l.r)||0)}; } srsSave(); }
   if(d._path){ const P=d._path; for(const k in (P.passed||{})){ const a=P.passed[k], l=PT.passed[k]; if(!l||(a.best||0)>(l.best||0)) PT.passed[k]=a; }
     PT.gram=PT.gram||{}; for(const k in (P.gram||{})){ const a=P.gram[k], l=PT.gram[k]; if(!l||(a.best||0)>(l.best||0)) PT.gram[k]=a; } pSave(); }
   if(d._write){ const W=wMigrate(JSON.parse(JSON.stringify(d._write))); for(const c in W.writing){ const a=W.writing[c], l=WR.writing[c]; if(!l||(a.n||0)>(l.n||0)) WR.writing[c]=a; }
@@ -1122,7 +1178,7 @@ const sySave=()=>{ try{ localStorage.setItem(SYKEY,JSON.stringify(SY)); }catch(e
 var SYNCING=false, DIRTY=false, syT=null, syBusy=null;
 function markDirty(){ if(SYNCING||!SY||!SY.token) return; DIRTY=true; clearTimeout(syT); syT=setTimeout(()=>syncNow(true),15000); }
 function snap(){ return {_v:3,at:Date.now(),prof:ST.prof,hist:ST.hist.slice(-3000),done:ST.done,weak:ST.weak,
-  _srs:{c:SR.c,newPerDay:SR.newPerDay,revPerDay:SR.revPerDay,setAt:SR.setAt||0},_path:PT,_write:WR,_topic:TP}; }
+  _srs:{c:SR.c,newPerDay:SR.newPerDay,revPerDay:SR.revPerDay,setAt:SR.setAt||0,log:SR.log||{}},_path:PT,_write:WR,_topic:TP}; }
 function mergeAll(d){
   if(d.hist){ const seen=new Set(ST.hist.map(x=>x.t+'|'+x.zh)); d.hist.forEach(x=>{ if(!seen.has(x.t+'|'+x.zh)){ ST.hist.push(x); seen.add(x.t+'|'+x.zh); } }); ST.hist.sort((a,b)=>a.t-b.t); }
   for(const k in (d.done||{})) ST.done[k]=Math.max(ST.done[k]||0,d.done[k]||0);
@@ -1222,7 +1278,7 @@ ${syncSettingsHTML()}
     <div class="field">Đồng bộ từ Sổ Từ HSK: dán đoạn đã sao chép từ mục “Xuất tiến trình sang ứng dụng Luyện nói”<textarea id="swin" placeholder="Dán đoạn JSON vào đây" style="min-height:90px;font-size:.8rem"></textarea></div>
     <div class="row"><button class="btn" id="swgo">Nhập đoạn đã dán</button><label class="btn" style="cursor:pointer">Chọn file Sổ Từ HSK<input type="file" id="swf" accept=".json,.txt,application/json,text/plain" hidden></label></div>
     <p class="note" style="margin-top:0">Nút “Nhập tiến độ từ file” nhận cả file xuất của ứng dụng này lẫn file tiến trình Sổ Từ HSK (.json hoặc .txt), tự nhận ra loại file.</p>
-    <p class="note">Tiến độ lưu trong trình duyệt của máy này. Dùng Xuất/Nhập để chuyển sang máy khác. Phiên bản ứng dụng: v28.</p>
+    <p class="note">Tiến độ lưu trong trình duyệt của máy này. Dùng Xuất/Nhập để chuyển sang máy khác. Phiên bản ứng dụng: v29.</p>
    </div>`;
   $('#test').onclick=async()=>{ ST.az.key=$('#k').value.trim(); ST.az.region=$('#rg').value; ST.az.ok=false; save(); const tr=$('#tr');
     if(!ST.az.key){ tr.textContent='Chưa nhập key.'; render(); return; }
@@ -1236,7 +1292,7 @@ ${syncSettingsHTML()}
     SR.newPerDay=cl($('#lnew').value,0,200,20); SR.revPerDay=cl($('#lrev').value,0,1000,0); WR.set.newPerDay=cl($('#lwnew').value,0,100,8);
     SR.setAt=Date.now(); SR.cur=null; SR.shown=false; srsSave(); wSave(); toast(`Đã lưu: ${SR.newPerDay} từ mới, ${SR.revPerDay||'không giới hạn'} lượt ôn, ${WR.set.newPerDay} chữ viết mới mỗi ngày.`); render(); };
   $('#sv').onclick=()=>{ ST.prof.name=$('#nm').value.trim()||'乔'; ST.rate=+$('#rt').value; save(); toast('Đã lưu.'); };
-  $('#exp').onclick=()=>{ const d={...ST,az:{region:ST.az.region},_v:2,_srs:{c:SR.c,newPerDay:SR.newPerDay,revPerDay:SR.revPerDay},_path:PT,_write:WR,_topic:TP}; const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'})); a.download='luyen-noi-tien-do.json'; a.click(); };
+  $('#exp').onclick=()=>{ const d={...ST,az:{region:ST.az.region},_v:2,_srs:{c:SR.c,newPerDay:SR.newPerDay,revPerDay:SR.revPerDay,log:SR.log||{}},_path:PT,_write:WR,_topic:TP}; const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'})); a.download='luyen-noi-tien-do.json'; a.click(); };
   const swImport=d=>{
     if(!d||d.src!=='so-tu-hsk'||!d.c){ toast('Đây không phải tiến trình của Sổ Từ HSK.'); return false; }
     let nc=0, np=0;
@@ -1586,7 +1642,7 @@ const SRSKEY='luyennoi-srs-v1';
 let SR={c:{}, day:null, newPerDay:20, revPerDay:0, cur:null, shown:false};
 try{ const s=JSON.parse(localStorage.getItem(SRSKEY)||'null'); if(s) SR=Object.assign(SR,s); }catch(e){}
 try{ SR.mode=localStorage.getItem('luyennoi-srsmode')||'fwd'; }catch(e){ SR.mode='fwd'; }
-function srsSave(){ try{ localStorage.setItem(SRSKEY,JSON.stringify({c:SR.c,day:SR.day,newPerDay:SR.newPerDay,revPerDay:SR.revPerDay,setAt:SR.setAt||0})); }catch(e){} markDirty(); }
+function srsSave(){ try{ localStorage.setItem(SRSKEY,JSON.stringify({c:SR.c,day:SR.day,newPerDay:SR.newPerDay,revPerDay:SR.revPerDay,setAt:SR.setAt||0,log:SR.log||{}})); }catch(e){} markDirty(); }
 const MINS=6e4, DAYS=864e5, STEPS=[1,10], RELEARN=10, GRAD=1, EASY_GRAD=4, START_EF=2.5, MIN_EF=1.3, MATURE=21;
 const todayN=()=>Math.floor((Date.now()-new Date().getTimezoneOffset()*MINS)/DAYS);
 function dayS(){ const t=todayN(); if(!SR.day||SR.day.d!==t) SR.day={d:t,n:0,r:0,rv:0}; if(SR.day.rv==null) SR.day.rv=0; return SR.day; }
@@ -1596,7 +1652,7 @@ function allWords(){ if(AWC) return AWC; const out=[]; if(!HSK) return out; cons
   for(const it of EV) if(!seen.has(it.hz)){ seen.add(it.hz); out.push({id:it.hz,hz:it.hz,py:it.py,vi:it.vi,em:it.em,ex:it.ex,exp:it.exp,exv:it.exv,tw:it.tw,lv:'CN',lesson:'',title:'Chuyên ngành · '+it.g,cn:1}); }
   return (AWC=out); }
 function srsSchedule(c0,g,now){
-  const t=todayN(); const c=c0?{...c0}:{q:'new',st:0,iv:0,ef:START_EF,r:0,l:0};
+  const t=todayN(); const c=c0?{...c0}:{q:'new',st:0,iv:0,ef:START_EF,r:0,l:0}; if(!c.fd) c.fd=now;
   if(c.q==='new'||c.q==='learn'){
     if(g===0){ c.q='learn'; c.st=0; c.due=now+STEPS[0]*MINS; }
     else if(g===1){ c.q='learn'; c.due=now+(c.st===0?Math.round((STEPS[0]+STEPS[1])/2):STEPS[c.st])*MINS; }
@@ -1637,7 +1693,7 @@ function srsGrade(g){
   const w=SR.cur; if(!w||!SR.shown) return;
   const d=dayS(); SR.undo={w, id:w.id, had:!!SR.c[w.id], prev:SR.c[w.id]?{...SR.c[w.id]}:null, day:{...d}};
   if(!SR.c[w.id]) d.n++; else if(SR.c[w.id].q==='review') d.rv=(d.rv||0)+1; d.r++;
-  SR.c[w.id]=srsSchedule(SR.c[w.id],g,Date.now()); srsSave();
+  SR.c[w.id]=srsSchedule(SR.c[w.id],g,Date.now()); SR.log=SR.log||{}; const lk=dayKey(Date.now()); SR.log[lk]={n:d.n,r:d.r}; srsSave();
   SR.shown=false; SR.cur=srsPick(); renderSRS();
 }
 function srsUndo(){
